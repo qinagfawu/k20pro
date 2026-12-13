@@ -216,3 +216,51 @@ git sparse-checkout set 'device/archived/linux-xiaomi-raphael' \
   `Console: switching to colour frame buffer device 135x146`、`msm_dpu bound`、
   `gcc-sm8150`、`rpmhpd` 全在正常 probe。
 - 也就是说：**显示、时钟、电源域都是通的**，卡住的只是 userspace 的第一步。
+
+
+### 39. GPU 的 IOMMU 狂刷 fault，把启动整个卡死
+- **现象**：屏幕（console=tty0）滚出成千上万行
+  ```
+  arm-smmu 15000000.iommu: Unhandled context fault: fsr=0x402, iova=0x51c00000, sid=0x600
+  arm-smmu 15000000.iommu: FSR = 00000402 [format=2, ...]
+  ```
+  内核永远到不了 init，USB gadget 起不来。
+- **前置线索**：`adreno 2c00000.gpu: supply vdd not found, using dummy regulator`，
+  然后是 `a630_sqe.fw loaded`、`a640_gmu.bin loaded`，随后开始 fault。
+- **原因**：GPU 在 regulator / power domain 没就绪时就开始访问硬件，IOMMU 拒绝地址翻译，
+  驱动重试 → 继续 fault，死循环。
+- **解法（M0 阶段）**：设备树里直接关掉
+  ```
+  &gmu { status = "disabled"; };
+  &gpu { status = "disabled"; };
+  ```
+  控制台救援路径不需要 GPU，等电源域理顺了再开。
+
+### 40. linux-perpetua 7.3 内核在这台机器上一点日志都没有
+- **现象**：`fastboot boot` 返回 `Booting OKAY`，之后既不回 bootloader（说明内核在跑），
+  也没有 console 输出、没有 pstore、没有 USB gadget —— 屏幕花屏。
+- **对比**：同样的 DTB、同样的打包方式，换成 pmOS 的 6.16.9 内核立刻能看到
+  `Console: switching to colour frame buffer device 135x146` 和整片驱动日志。
+- **含义**：问题在 7.3 内核本身（早期初始化，早于 console），不在硬件/DTB/打包。
+- **下一步**：硬件串口（主板测试点）或逐项对比 config（ERRATUM / RANDOMIZE_BASE / 内存布局）。
+
+### 41. 重打包 pmOS 的 initramfs 之后 GPU 才开始 fault
+- **现象**：
+  - pmOS 原始 boot.img（内核 + 原版 ramdisk）→ 能到 debug shell
+  - pmOS 内核 + 解包替换 init 再重打包的 ramdisk → GPU fault
+- **怀疑**：`cpio --reproducible -R 0:0` 或 zstd 重压缩改变了文件属性/顺序，
+  导致 initramfs 内容与内核预期不符（固件/模块加载时机）。
+- **待验证**：用原始 ramdisk + 自研打包器做对照（见下一条）。
+
+### 42. 自研打包器与 mkbootimg 的 header 差异
+逐字段对比 pmOS 的 boot.img 与 `tools/mkbootimg_v0.py` 生成的镜像：
+
+| 字段 | pmOS | 自研 |
+|---|---|---|
+| kernel_size / kernel_addr | 16637470 / 0x8000 | 相同 |
+| ramdisk_size / ramdisk_addr | 14918341 / 0x1000000 | 相同 |
+| tags_addr / page_size | 0x100 / 4096 | 相同 |
+| **second_addr** | 0x0F00000 | **0** |
+| header 总大小 | 1632 | 1632 |
+
+`second_size` 都是 0，理论上 second_addr 不参与，但为排除变量建议对齐成 0x0F00000。

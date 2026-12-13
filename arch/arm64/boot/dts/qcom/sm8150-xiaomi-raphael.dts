@@ -534,12 +534,19 @@
 };
 
 &gmu {
-	status = "okay";
+	/*
+	 * Disabled for bring-up: with this tree the GPU probes before its
+	 * regulators are up, then floods arm-smmu 15000000 with context faults
+	 * (fsr=0x402, sid=0x600) and the kernel never reaches init. Nothing in
+	 * the console-only rescue path needs the GPU; turn it back on when the
+	 * power domains are wired properly.
+	 */
+	status = "disabled";
 };
 
 &gpu {
-	status = "okay";
-	
+	status = "disabled";
+
 	zap-shader {
 		memory-region = <&gpu_mem>;
 		firmware-name = "qcom/sm8150/Xiaomi/raphael/a640_zap.mbn";
