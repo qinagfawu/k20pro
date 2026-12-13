@@ -30,6 +30,7 @@ on:
       - 'arch/**'
       - 'stock/**'
       - 'tools/**'
+      - 'initramfs/**'
       - 'build-local.sh'
       - 'README-BUILD.md'
       - '.github/workflows/build-raphael.yml'
@@ -147,6 +148,13 @@ jobs:
           fi
           ls -l "$OUT_DIR/artifacts"
 
+      - name: Build initramfs
+        run: |
+          set -euo pipefail
+          # busybox + the rescue init: enough to watch dmesg over USB without
+          # an installed system.
+          sh port/tools/build-initramfs.sh "$OUT_DIR/initramfs.cpio.gz"
+
       - name: Locate stock boot.img
         id: stock
         env:
@@ -207,11 +215,10 @@ jobs:
           DTB="$OBJDIR/arch/arm64/boot/dts/$DTB_NAME.dtb"
           test -f "$DTB"
 
-          # android-raphael.py needs a ramdisk. Prefer an initramfs committed
-          # next to the stock image, otherwise reuse the template's (Android
-          # init, which will not boot a mainline kernel).
+          # The ramdisk: our rescue initramfs (busybox + ttyGS0 shell), or one
+          # under stock/, or the template's Android init as a last resort.
           RAMDISK=""
-          for r in port/stock/initramfs.cpio.gz stock/initramfs.cpio.gz; do
+          for r in "$OUT_DIR/initramfs.cpio.gz" port/stock/initramfs.cpio.gz stock/initramfs.cpio.gz; do
             if [ -f "$r" ]; then
               RAMDISK="$r"
               echo "using initramfs: $r"

@@ -1,0 +1,76 @@
+#!/bin/busybox sh
+# SPDX-License-Identifier: GPL-2.0-only
+#
+# Minimal raphael rescue userspace for the M0 bring-up boot image.
+#
+# Busybox is the only binary: it brings up the USB gadget (ECM network plus an
+# ACM serial port), gives usb0 a fixed address, and parks a shell on ttyGS0 so
+# a laptop can watch the kernel come up with nothing but a USB cable.
+#
+# Shape follows Phonewave's image/initramfs/init (same gadget layout and
+# 10.77.71.2 addressing) minus the fastboot function, dropbear and the
+# switch_root into the installed system: this image is for bringing a new
+# device up, not for running one.
+
+/bin/busybox --install -s /bin
+
+mount -t proc proc /proc
+mount -t sysfs sysfs /sys
+mount -t devtmpfs devtmpfs /dev
+mkdir -p /dev/pts /run /tmp
+mount -t devpts devpts /dev/pts
+mount -t tmpfs -o mode=0755 tmpfs /run
+mount -t tmpfs -o mode=1777 tmpfs /tmp
+exec </dev/null >>/dev/kmsg 2>&1
+
+mark() { echo "rescue: $*"; }
+
+g=/sys/kernel/config/usb_gadget/phone
+mkdir -p $g/strings/0x409 $g/configs/c.1/strings/0x409 \
+	 $g/functions/acm.usb0 $g/functions/ecm.usb0
+
+# 0x1d6b/0x0104 is the Linux Foundation "multifunction composite gadget" id.
+echo 0x1d6b > $g/idVendor
+echo 0x0104 > $g/idProduct
+echo 0x0100 > $g/bcdDevice
+echo 0x0200 > $g/bcdUSB
+echo raphael > $g/strings/0x409/serialnumber
+echo Denial > $g/strings/0x409/manufacturer
+echo "raphael rescue" > $g/strings/0x409/product
+echo "ACM serial + ECM network" > $g/configs/c.1/strings/0x409/configuration
+
+ln -s $g/functions/acm.usb0 $g/configs/c.1/acm.usb0
+ln -s $g/functions/ecm.usb0 $g/configs/c.1/ecm.usb0
+
+# Addresses that stay the same across boots, one pair per codename.
+mac=$(echo -n raphael | md5sum | sed 's/^\(..\)\(..\)\(..\)\(..\).*/02:\1:\2:\3:\4/')
+echo "$mac:01" > $g/functions/ecm.usb0/host_addr
+echo "$mac:02" > $g/functions/ecm.usb0/dev_addr
+
+udc=
+for i in $(seq 30); do
+	udc=$(ls /sys/class/udc 2>/dev/null | head -n 1)
+	[ -n "$udc" ] && break
+	sleep 1
+done
+if [ -n "$udc" ]; then
+	echo "$udc" > $g/UDC
+	mark "bound $udc"
+else
+	mark "no UDC yet"
+fi
+
+ifname=$(cat $g/functions/ecm.usb0/ifname 2>/dev/null)
+if [ -n "$ifname" ]; then
+	ip link set lo up
+	ip address add 10.77.71.2/30 dev "$ifname"
+	ip link set "$ifname" up
+	mark "usb0 $ifname at 10.77.71.2"
+fi
+
+mark "shell on ttyGS0; dmesg to see the kernel"
+exec </dev/ttyGS0 >/dev/ttyGS0 2>&1
+while :; do
+	setsid sh -i
+	sleep 1
+done
