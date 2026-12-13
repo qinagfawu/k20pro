@@ -1,263 +1,218 @@
-# raphael 移植踩坑记录
+﻿# raphael 绉绘韪╁潙璁板綍
 
-按遇到顺序记，每条都是**现象 → 原因 → 解法**。给后来者（和未来的自己）省时间。
-
+鎸夐亣鍒伴『搴忚锛屾瘡鏉￠兘鏄?*鐜拌薄 鈫?鍘熷洜 鈫?瑙ｆ硶**銆傜粰鍚庢潵鑰咃紙鍜屾湭鏉ョ殑鑷繁锛夌渷鏃堕棿銆?
 ---
 
-## 一、机型与资料
+## 涓€銆佹満鍨嬩笌璧勬枡
 
-### 1. 代号搞错：whyred 不是 K20 Pro
-- **现象**：搜 `whyred` 出来的内核源码是 sdm636 的
-- **原因**：`whyred` = 红米 Note 5 Pro（骁龙 636）；**K20 Pro / Mi 9T Pro = `raphael`**，至尊版 = `raphaelin`（855+）
-- **解法**：认准 `raphael`；下游源码用 [UtsavBalar1231/kernel_xiaomi_raphael](https://github.com/UtsavBalar1231/kernel_xiaomi_raphael)
+### 1. 浠ｅ彿鎼為敊锛歸hyred 涓嶆槸 K20 Pro
+- **鐜拌薄**锛氭悳 `whyred` 鍑烘潵鐨勫唴鏍告簮鐮佹槸 sdm636 鐨?- **鍘熷洜**锛歚whyred` = 绾㈢背 Note 5 Pro锛堥獊榫?636锛夛紱**K20 Pro / Mi 9T Pro = `raphael`**锛岃嚦灏婄増 = `raphaelin`锛?55+锛?- **瑙ｆ硶**锛氳鍑?`raphael`锛涗笅娓告簮鐮佺敤 [UtsavBalar1231/kernel_xiaomi_raphael](https://github.com/UtsavBalar1231/kernel_xiaomi_raphael)
 
-### 2. 社区成果能省一半命
-- **现象**：准备手写 500 行设备树
-- **解法**：pmOS/Nura 已有 raphael 主线 6.16.9 移植（屏幕/触摸/USB/3D/蓝牙都 works），直接拿他们的 dts（1086 行）+ 用他们验证过的驱动组合，比手写可靠得多
-- 资源：[SM8150 主线内核树](https://gitlab.nura.eco/soc/qualcomm-sm8150/linux)（分支 `sm8150/6.17`）
-
-### 3. GitLab 站点有 Anubis 反爬
-- **现象**：`raw` 文件下载返回 HTML 挑战页；`git clone` 报 `schannel: CRYPT_E_REVOCATION_OFFLINE`
-- **原因**：nura.eco 用 Anubis 挡爬虫；Windows git 的 schannel 后端吊销检查连不上网
-- **解法**：
-  ```sh
+### 2. 绀惧尯鎴愭灉鑳界渷涓€鍗婂懡
+- **鐜拌薄**锛氬噯澶囨墜鍐?500 琛岃澶囨爲
+- **瑙ｆ硶**锛歱mOS/Nura 宸叉湁 raphael 涓荤嚎 6.16.9 绉绘锛堝睆骞?瑙︽懜/USB/3D/钃濈墮閮?works锛夛紝鐩存帴鎷夸粬浠殑 dts锛?086 琛岋級+ 鐢ㄤ粬浠獙璇佽繃鐨勯┍鍔ㄧ粍鍚堬紝姣旀墜鍐欏彲闈犲緱澶?- 璧勬簮锛歔SM8150 涓荤嚎鍐呮牳鏍慮(https://gitlab.nura.eco/soc/qualcomm-sm8150/linux)锛堝垎鏀?`sm8150/6.17`锛?
+### 3. GitLab 绔欑偣鏈?Anubis 鍙嶇埇
+- **鐜拌薄**锛歚raw` 鏂囦欢涓嬭浇杩斿洖 HTML 鎸戞垬椤碉紱`git clone` 鎶?`schannel: CRYPT_E_REVOCATION_OFFLINE`
+- **鍘熷洜**锛歯ura.eco 鐢?Anubis 鎸＄埇铏紱Windows git 鐨?schannel 鍚庣鍚婇攢妫€鏌ヨ繛涓嶄笂缃?- **瑙ｆ硶**锛?  ```sh
   git -c http.sslVerify=false clone --depth 1 --filter=blob:none --sparse https://gitlab.nura.eco/...
   git sparse-checkout set arch/arm64/boot/dts/qcom
   ```
-  比抓 raw 靠谱得多
+  姣旀姄 raw 闈犺氨寰楀
 
 ---
 
-## 二、boot.img 格式
+## 浜屻€乥oot.img 鏍煎紡
 
-### 4. K20 Pro 是 header v1 + 未压缩内核
-- **现象**：上游 `android-v2` 脚本拒绝，`android-legacy` 也拒绝
-- **原因**：
-  - `android-v2` 只写 header v2
-  - `android-legacy` 只认 **gzip 内核**
-  - 而 raphael 的 kernel 区是 `"UNCOMPRESSED_IMG"` 标记 + 未压缩 arm64 Image + 追加 DTB
-- **解法**：写专用打包器 `tools/android-raphael.py`
+### 4. K20 Pro 鏄?header v1 + 鏈帇缂╁唴鏍?- **鐜拌薄**锛氫笂娓?`android-v2` 鑴氭湰鎷掔粷锛宍android-legacy` 涔熸嫆缁?- **鍘熷洜**锛?  - `android-v2` 鍙啓 header v2
+  - `android-legacy` 鍙 **gzip 鍐呮牳**
+  - 鑰?raphael 鐨?kernel 鍖烘槸 `"UNCOMPRESSED_IMG"` 鏍囪 + 鏈帇缂?arm64 Image + 杩藉姞 DTB
+- **瑙ｆ硶**锛氬啓涓撶敤鎵撳寘鍣?`tools/android-raphael.py`
 
-### 5. 小米 Image 的 ARMd magic 不在 0x38
-- **现象**：脚本断言 `image[56:60] == b"ARM\x64"` 失败
-- **原因**：厂商内核在 Image 前多了一段，magic 在 **0x40**（原厂干净包甚至在 **0x4C**）；且不同版本偏移不同
-- **解法**：接受 0x38/0x40 两种；**别依赖 magic 偏移来定位**，它只是完整性检查
+### 5. 灏忕背 Image 鐨?ARMd magic 涓嶅湪 0x38
+- **鐜拌薄**锛氳剼鏈柇瑷€ `image[56:60] == b"ARM\x64"` 澶辫触
+- **鍘熷洜**锛氬巶鍟嗗唴鏍稿湪 Image 鍓嶅浜嗕竴娈碉紝magic 鍦?**0x40**锛堝師鍘傚共鍑€鍖呯敋鑷冲湪 **0x4C**锛夛紱涓斾笉鍚岀増鏈亸绉讳笉鍚?- **瑙ｆ硶**锛氭帴鍙?0x38/0x40 涓ょ锛?*鍒緷璧?magic 鍋忕Щ鏉ュ畾浣?*锛屽畠鍙槸瀹屾暣鎬ф鏌?
+### 6. 鍘熷巶 boot.img 鐨?ramdisk 鏄?0
+- **鐜拌薄**锛氫粠绾垮埛鍖呮姞鐨勫師鍘?`boot.img`锛宍ramdisk_size = 0`
+- **鍘熷洜**锛欰ndroid 10 鐨?raphael 鎶?ramdisk 鏀惧湪鍒锛汳agisk 鐗堟墠鍔犱簡 ramdisk
+- **瑙ｆ硶**锛氱敤 **Magisk 鐗?*褰撴ā鏉匡紙宸茶瘉鏄?甯?ramdisk 涓旇兘鍚姩"锛?
+### 7. ramdisk 鏄湭鍘嬬缉 cpio锛屼笉鏄?gzip
+- **鐜拌薄**锛歚gzip.BadGzipFile: Not a gzipped file (b'\x07')`
+- **鍘熷洜**锛氬皬绫崇殑 ramdisk 鐩存帴浠?`070701` 寮€澶达紙鏈帇缂?newc cpio锛?- **瑙ｆ硶**锛氬厛鐪嬪墠 6 瀛楄妭锛屾槸 cpio 灏卞師鏍风敤锛屽彧鏈夌湡鏄?gzip 鎵嶈В
 
-### 6. 原厂 boot.img 的 ramdisk 是 0
-- **现象**：从线刷包抠的原厂 `boot.img`，`ramdisk_size = 0`
-- **原因**：Android 10 的 raphael 把 ramdisk 放在别处；Magisk 版才加了 ramdisk
-- **解法**：用 **Magisk 版**当模板（已证明"带 ramdisk 且能启动"）
+### 8. payload 閲屽鑷繁鐨?DTB 浼氳 fdt-handoff 澶辨晥
+- **鐜拌薄**锛氬唴鏍歌捣鏉ヤ簡浣嗘病鏈夊唴瀛樻槧灏?/ 鐩存帴鎸?- **鍘熷洜**锛歚ARM64_FDT_HANDOFF` 鍙湪**鏀跺埌鐨勬爲鍖归厤** `/chosen/fdt-handoff` 鏃舵墠鍒囨崲鍒板唴寤烘爲銆傚鎴戜滑鑷繁鐨?DTB锛坈ompatible `xiaomi,raphael`锛夆啋 涓嶅尮閰?鈫?鍐呮牳鎷块偅妫?瑁?鏍戝惎鍔?- **瑙ｆ硶**锛歱ayload 淇濈暀**妯℃澘鍘熸湁鐨勫巶鍟?DTB**锛坄qcom,sm8150-cdp` / `RAPHAEL`锛夛紝璁?handoff 鐢熸晥
 
-### 7. ramdisk 是未压缩 cpio，不是 gzip
-- **现象**：`gzip.BadGzipFile: Not a gzipped file (b'\x07')`
-- **原因**：小米的 ramdisk 直接以 `070701` 开头（未压缩 newc cpio）
-- **解法**：先看前 6 字节，是 cpio 就原样用，只有真是 gzip 才解
-
-### 8. payload 里塞自己的 DTB 会让 fdt-handoff 失效
-- **现象**：内核起来了但没有内存映射 / 直接挂
-- **原因**：`ARM64_FDT_HANDOFF` 只在**收到的树匹配** `/chosen/fdt-handoff` 时才切换到内建树。塞我们自己的 DTB（compatible `xiaomi,raphael`）→ 不匹配 → 内核拿那棵"裸"树启动
-- **解法**：payload 保留**模板原有的厂商 DTB**（`qcom,sm8150-cdp` / `RAPHAEL`），让 handoff 生效
-
-### 8b. 真正能启动的格式：gzip(Image) + 追加 DTB，header v0 ⭐
-- **现象**：用小米模板（header v1 + UNCOMPRESSED_IMG）怎么都起不来；用 mkbootimg 的 v0 也起不来
-- **真相**：拿 pmOS 那个**实测能启动**的 boot.img 拆开看，它的 kernel 区是
+### 8b. 鐪熸鑳藉惎鍔ㄧ殑鏍煎紡锛歡zip(Image) + 杩藉姞 DTB锛宧eader v0 猸?- **鐜拌薄**锛氱敤灏忕背妯℃澘锛坔eader v1 + UNCOMPRESSED_IMG锛夋€庝箞閮借捣涓嶆潵锛涚敤 mkbootimg 鐨?v0 涔熻捣涓嶆潵
+- **鐪熺浉**锛氭嬁 pmOS 閭ｄ釜**瀹炴祴鑳藉惎鍔?*鐨?boot.img 鎷嗗紑鐪嬶紝瀹冪殑 kernel 鍖烘槸
   ```
-  gzip(Image 45.3 MB) + 追加 DTB (102 KB, compatible "xiaomi,raphael")
+  gzip(Image 45.3 MB) + 杩藉姞 DTB (102 KB, compatible "xiaomi,raphael")
   ```
-  头部 `header_version = 0`、`kernel_addr = 0x8000`、无 AVB footer。
-  单用 `mkbootimg --kernel Image.gz` 少了**追加 DTB**这一步，内核拿不到设备树。
-- **解法**：
-  ```sh
+  澶撮儴 `header_version = 0`銆乣kernel_addr = 0x8000`銆佹棤 AVB footer銆?  鍗曠敤 `mkbootimg --kernel Image.gz` 灏戜簡**杩藉姞 DTB**杩欎竴姝ワ紝鍐呮牳鎷夸笉鍒拌澶囨爲銆?- **瑙ｆ硶**锛?  ```sh
   cat Image.gz raphael.dtb > kernel-with-dtb
   mkbootimg --kernel kernel-with-dtb --ramdisk initramfs.cpio.gz \
     --kernel_offset 0x8000 --ramdisk_offset 0x1000000 --tags_offset 0x100 \
     --pagesize 4096 --header_version 0 \
     --cmdline "console=ttyMSM0,115200 earlycon=msm_geni_serial,0xa90000"
   ```
-- **验证技巧**：`gzip.decompress` 报 `Not a gzipped file (b'\xd0\r')` 就是"gzip 后面紧跟 FDT"的信号，用 `zlib.decompressobj(31)` 取 `unused_data`
+- **楠岃瘉鎶€宸?*锛歚gzip.decompress` 鎶?`Not a gzipped file (b'\xd0\r')` 灏辨槸"gzip 鍚庨潰绱ц窡 FDT"鐨勪俊鍙凤紝鐢?`zlib.decompressobj(31)` 鍙?`unused_data`
 
-### 8c. 最有效的一步：先刷社区验证过的镜像
-- 把 [GengWei1997/Nura-raphael-ci](https://github.com/GengWei1997/Nura-raphael-ci) release 里的 `boot.img`（30 MB）`fastboot boot` 进去
-- 结果：屏幕亮、`Kernel: 7.3.0-raphael`、进 pmOS debug shell（"Waiting for root partition"）
-- **一下子把"硬件/bootloader/设备树有没有问题"全部排除**，只剩打包格式要调
-- 这个仓库还有 `firmware-xiaomi-raphael`（61.8 MB，Wi-Fi/GPU/modem 固件）和完整 `phosh.img.gz`
+### 8c. 鏈€鏈夋晥鐨勪竴姝ワ細鍏堝埛绀惧尯楠岃瘉杩囩殑闀滃儚
+- 鎶?[GengWei1997/Nura-raphael-ci](https://github.com/GengWei1997/Nura-raphael-ci) release 閲岀殑 `boot.img`锛?0 MB锛塦fastboot boot` 杩涘幓
+- 缁撴灉锛氬睆骞曚寒銆乣Kernel: 7.3.0-raphael`銆佽繘 pmOS debug shell锛?Waiting for root partition"锛?- **涓€涓嬪瓙鎶?纭欢/bootloader/璁惧鏍戞湁娌℃湁闂"鍏ㄩ儴鎺掗櫎**锛屽彧鍓╂墦鍖呮牸寮忚璋?- 杩欎釜浠撳簱杩樻湁 `firmware-xiaomi-raphael`锛?1.8 MB锛學i-Fi/GPU/modem 鍥轰欢锛夊拰瀹屾暣 `phosh.img.gz`
 
 ---
 
-## 三、内核配置（最能坑人的地方）
+## 涓夈€佸唴鏍搁厤缃紙鏈€鑳藉潙浜虹殑鍦版柟锛?
+### 9. arm64 娌℃湁 `CONFIG_BUILTIN_DTB`
+- **鐜拌薄**锛歚devices/config` 鎶?symbol 琚涪寮?- **鍘熷洜**锛歚BUILTIN_DTB` 鍙瓨鍦ㄤ簬 loongarch/mips/riscv/sh锛?*arm64 鐢?`CONFIG_ARM64_FDT_HANDOFF`**锛堝畠 `select GENERIC_BUILTIN_DTB`锛?- **瑙ｆ硶**锛歚CONFIG_ARM64_FDT_HANDOFF=y` + `CONFIG_BUILTIN_DTB_NAME="qcom/sm8150-xiaomi-raphael"` + dts 閲屽啓 `/chosen/fdt-handoff`
 
-### 9. arm64 没有 `CONFIG_BUILTIN_DTB`
-- **现象**：`devices/config` 报 symbol 被丢弃
-- **原因**：`BUILTIN_DTB` 只存在于 loongarch/mips/riscv/sh；**arm64 用 `CONFIG_ARM64_FDT_HANDOFF`**（它 `select GENERIC_BUILTIN_DTB`）
-- **解法**：`CONFIG_ARM64_FDT_HANDOFF=y` + `CONFIG_BUILTIN_DTB_NAME="qcom/sm8150-xiaomi-raphael"` + dts 里写 `/chosen/fdt-handoff`
-
-### 10. 52 位 VA 让内核在 head.S 静默死亡 ⭐ 最坑
-- **现象**：`fastboot boot` 返回 `Booting OKAY`，然后**串口没输出、屏幕没反应、pstore 空白、ABL 直接回 fastboot**
-- **原因**：7.3 的 arm64 defconfig 默认 `ARM64_VA_BITS_52`（Linux 6.12+ 的新默认，给支持 LVA 的新硬件）。**SM8150 的 Cortex-A76 是 48 位**，内核在 `head.S` 查 `ID_AA64MMFR0` 发现不支持，直接复位——比串口初始化还早
-- **解法**：
-  ```
+### 10. 52 浣?VA 璁╁唴鏍稿湪 head.S 闈欓粯姝讳骸 猸?鏈€鍧?- **鐜拌薄**锛歚fastboot boot` 杩斿洖 `Booting OKAY`锛岀劧鍚?*涓插彛娌¤緭鍑恒€佸睆骞曟病鍙嶅簲銆乸store 绌虹櫧銆丄BL 鐩存帴鍥?fastboot**
+- **鍘熷洜**锛?.3 鐨?arm64 defconfig 榛樿 `ARM64_VA_BITS_52`锛圠inux 6.12+ 鐨勬柊榛樿锛岀粰鏀寔 LVA 鐨勬柊纭欢锛夈€?*SM8150 鐨?Cortex-A76 鏄?48 浣?*锛屽唴鏍稿湪 `head.S` 鏌?`ID_AA64MMFR0` 鍙戠幇涓嶆敮鎸侊紝鐩存帴澶嶄綅鈥斺€旀瘮涓插彛鍒濆鍖栬繕鏃?- **瑙ｆ硶**锛?  ```
   # CONFIG_ARM64_VA_BITS_52 is not set
   CONFIG_ARM64_VA_BITS_48=y
   # CONFIG_ARM64_PA_BITS_52 is not set
   CONFIG_ARM64_PA_BITS_48=y
   ```
 
-### 11. Kconfig 的 choice 不能"加"只能"换"
-- **现象**：只写 `VA_BITS_48=y` 会失败，1 分钟就红
-- **原因**：`choice` 只能选一个。defconfig 已有 `VA_BITS_52=y`，再加 `_48=y` → 两个都 y → 最终 48 变成 n → `devices/config` 的校验器直接报错
-- **解法**：**必须先 `# CONFIG_ARM64_VA_BITS_52 is not set` 再开 48**
+### 11. Kconfig 鐨?choice 涓嶈兘"鍔?鍙兘"鎹?
+- **鐜拌薄**锛氬彧鍐?`VA_BITS_48=y` 浼氬け璐ワ紝1 鍒嗛挓灏辩孩
+- **鍘熷洜**锛歚choice` 鍙兘閫変竴涓€俤efconfig 宸叉湁 `VA_BITS_52=y`锛屽啀鍔?`_48=y` 鈫?涓や釜閮?y 鈫?鏈€缁?48 鍙樻垚 n 鈫?`devices/config` 鐨勬牎楠屽櫒鐩存帴鎶ラ敊
+- **瑙ｆ硶**锛?*蹇呴』鍏?`# CONFIG_ARM64_VA_BITS_52 is not set` 鍐嶅紑 48**
 
-### 12. `devices/config` 是脚本不是 make 目标
-- **现象**：`make devices/config` 报 `No rule to make target`
-- **解法**：`ARCH=arm64 LLVM=1 sh ./devices/config raphael <objdir>`（要在内核树根目录跑）
-
-### 13. 猜的 symbol 名一半是错的
-- **现象**：configure 失败，但报错只说"某个 symbol 被丢弃"
-- **实际踩到的**：
-  | 写错 | 正确 |
+### 12. `devices/config` 鏄剼鏈笉鏄?make 鐩爣
+- **鐜拌薄**锛歚make devices/config` 鎶?`No rule to make target`
+- **瑙ｆ硶**锛歚ARCH=arm64 LLVM=1 sh ./devices/config raphael <objdir>`锛堣鍦ㄥ唴鏍告爲鏍圭洰褰曡窇锛?
+### 13. 鐚滅殑 symbol 鍚嶄竴鍗婃槸閿欑殑
+- **鐜拌薄**锛歝onfigure 澶辫触锛屼絾鎶ラ敊鍙"鏌愪釜 symbol 琚涪寮?
+- **瀹為檯韪╁埌鐨?*锛?  | 鍐欓敊 | 姝ｇ‘ |
   |---|---|
   | `CONFIG_PHY_QCOM_QMP` | `CONFIG_PHY_QCOM_QMP_USB` |
-  | `CONFIG_CHARGER_LN8000` | 7.3 根本没有这个驱动 |
+  | `CONFIG_CHARGER_LN8000` | 7.3 鏍规湰娌℃湁杩欎釜椹卞姩 |
   | `CONFIG_BUILTIN_DTB` | `CONFIG_ARM64_FDT_HANDOFF` |
-- **解法**：本地 `git sparse-checkout set '/**/Kconfig'` 然后 grep `^config SYMBOL$`，别猜
+- **瑙ｆ硶**锛氭湰鍦?`git sparse-checkout set '/**/Kconfig'` 鐒跺悗 grep `^config SYMBOL$`锛屽埆鐚?
+---
+
+## 鍥涖€乴inux-perpetua 7.3 鐨勭己鍙?
+### 14. 缂?GTX8 瑙︽懜椹卞姩
+- **鐜拌薄**锛歚CONFIG_TOUCHSCREEN_GOODIX_GTX8` 涓嶅瓨鍦?- **鍘熷洜**锛?.3 鍙湁 `goodix.c` / `goodix_berlin` / `goodix_gt9896`锛屾病鏈?gtx8锛涜€?K20 Pro 鏄?**GT9886**锛圢ormandy 鍗忚锛屽睘 gtx8 绯诲垪锛?- **瑙ｆ硶**锛歚tools/overlay-gtx8.sh` 浠庝富绾?6.17 鎷烽┍鍔?+ 鍔?Kconfig/Makefile 鏉＄洰锛堝箓绛夛級
+
+### 15. `pm8150*.dtsi` 缂?charger / fuel-gauge / RTC / SDAM
+- **鐜拌薄**锛歞ts 寮曠敤 `&pm8150b_charger`銆乣&pm8150b_fg`銆乣&pm8150_rtc`銆乣&pm8150_sdam_2` 鍏ㄦ壘涓嶅埌
+- **鍘熷洜**锛?.3 鐨?pm8150b.dtsi 鍙湁鍩虹鑺傜偣锛?031 瀛楄妭锛夛紝6.17 鏈夊厖鐢靛拰鐢甸噺璁★紙5227 瀛楄妭锛?- **瑙ｆ硶**锛氱敤 6.17 鐨勮秴闆嗙増鏈鐩栵紙overlay 鏃舵嫹璐濓級
+
+### 16. 娌℃湁 IPA 鑺傜偣
+- **鐜拌薄**锛歚&ipa` 寮曠敤鎮┖
+- **瑙ｆ硶**锛氫粠 dts 鍒犳帀锛圛PA 鏄綉缁滃姞閫熷櫒锛屼笉褰卞搷鍚姩锛?
+---
+
+## 浜斻€佺幆澧冧笌宸ュ叿閾?
+### 17. Windows 鏃犵鐞嗗憳 鈫?WSL 瑁呬笉浜?- **鐜拌薄**锛歚wsl --import` 鎶?`WSL_E_CLASSNOTREG`锛岃В鍖呭井杞畼鏂?msixbundle 涔熻窇涓嶈捣鏉ワ紙`Add-AppxPackage` 闇€瑕佹彁鏉冿級
+- **瑙ｆ硶**锛?*鎵€鏈夌紪璇戣蛋 GitHub Actions**锛涙湰鍦板彧鍋氭墦鍖咃紙Python 璺ㄥ钩鍙帮級鍜?`fastboot`/`adb`
+
+### 18. 闇€瑕?git 浣嗘病鏈?鈫?MinGit 渚挎惡鐗?- **鐜拌薄**锛氱郴缁熸病鏈?git
+- **瑙ｆ硶**锛歚MinGit-2.47.1-64-bit.zip`锛?5 MB锛岃В鍘嬪嵆鐢級锛屼笉鍙戝畨瑁呭寘銆佷笉闇€绠＄悊鍛?
+### 19. Magisk 鐨?su 榛樿涓嶇粰 ADB
+- **鐜拌薄**锛歚adb shell su -c id` 鎶?`Permission denied`锛屾棩蹇?`su: request rejected (2000)`
+- **鍘熷洜**锛歁agisk 璁剧疆閲屻€岃秴绾х敤鎴疯闂€嶉粯璁ゆ槸**浠呭簲鐢?*锛宻hell锛坲id 2000锛夎鍏ㄥ眬鎷掔粷鈥斺€旀墍浠ュ湪"瓒呯骇鐢ㄦ埛"鍒楄〃閲屾牴鏈壘涓嶅埌 shell 杩欎竴鏉?- **瑙ｆ硶**锛歁agisk 鈫?鈿?璁剧疆 鈫?瓒呯骇鐢ㄦ埛 鈫?瓒呯骇鐢ㄦ埛璁块棶 鈫?**銆屽簲鐢ㄥ拰 ADB銆?*
+
+### 20. 蹇呴』鎿?dtbo
+- **鐜拌薄**锛氫笉鎿︾殑璇濊澶囨爲琚鐩?- **鍘熷洜**锛歳aphael 鐨?ABL 浼氭妸 `dtbo` 鍒嗗尯鐨?overlay 鍚堝苟鍒板唴鏍歌澶囨爲涓婏紝鎴戜滑鐨勬爲琚皬绫崇殑瑕嗙洊
+- **瑙ｆ硶**锛歚fastboot erase dtbo`锛堝浠藉厛鍋氬ソ锛夛紝澶辫触鍚庣敤 `fastboot flash dtbo 澶囦唤.img` 鎭㈠
+- **娉ㄦ剰**锛氭摝瀹?`fdt-handoff` 鎵嶈兘鍖归厤鍒板熀纭€鏍?`qcom,sm8150-cdp`
 
 ---
 
-## 四、linux-perpetua 7.3 的缺口
+## 鍏€丟itHub Actions 鐨勫潙
 
-### 14. 缺 GTX8 触摸驱动
-- **现象**：`CONFIG_TOUCHSCREEN_GOODIX_GTX8` 不存在
-- **原因**：7.3 只有 `goodix.c` / `goodix_berlin` / `goodix_gt9896`，没有 gtx8；而 K20 Pro 是 **GT9886**（Normandy 协议，属 gtx8 系列）
-- **解法**：`tools/overlay-gtx8.sh` 从主线 6.17 拷驱动 + 加 Kconfig/Makefile 条目（幂等）
+### 21. artifact 涓嬭浇闇€瑕佺櫥褰?- **鐜拌薄**锛歚GET /actions/artifacts/<id>/zip` 鏈璇佽繑鍥?**401**
+- **瑙ｆ硶**锛歸orkflow 閲岀敤 `gh release upload` 鎶?`boot.img` 鍙戝埌 release锛坮elease asset 鍏紑鍙笅锛?
+### 22. 鍔犳楠ゅ悗 run 鐩存帴 `startup_failure`锛? 涓?job锛?- **鐜拌薄**锛歸orkflow 鏈夋晥锛坄state=active`锛夈€乊AML 鏈湴瑙ｆ瀽 OK锛屼絾 push 鍚?run 绔嬪嵆澶辫触涓旀病鏈変换浣?job
+- **鍘熷洜**锛歚run:` 鍧楅噷鐩存帴鍐?`${{ github.repository }}` 鍔犱笂 `permissions` 鏀瑰姩瀵艰嚧瑙ｆ瀽闂锛堝叿浣撹Е鍙戞潯浠舵湭瀹屽叏纭锛?- **瑙ｆ硶**锛氳〃杈惧紡鏀?`env:`锛宍run:` 閲岀敤 `$REPO`锛涙敼瀹岀‘璁?run 鑳藉垱寤?job 鍐嶅姞澶嶆潅搴?
+### 23. paths 杩囨护婕忎簡鐩綍
+- **鐜拌薄**锛氫慨浜?`tools/android-raphael.py`锛孋I 娌¤Е鍙?- **鍘熷洜**锛歚on.push.paths` 閲屾病鏈?`tools/**`
+- **瑙ｆ硶**锛氭柊澧炰换浣曢《灞傜洰褰曢兘瑕佸悓姝?paths
 
-### 15. `pm8150*.dtsi` 缺 charger / fuel-gauge / RTC / SDAM
-- **现象**：dts 引用 `&pm8150b_charger`、`&pm8150b_fg`、`&pm8150_rtc`、`&pm8150_sdam_2` 全找不到
-- **原因**：7.3 的 pm8150b.dtsi 只有基础节点（4031 字节），6.17 有充电和电量计（5227 字节）
-- **解法**：用 6.17 的超集版本覆盖（overlay 时拷贝）
+### 24. GitHub API 鏈璇?60 娆?灏忔椂
+- **鐜拌薄**锛氳疆璇?run 鐘舵€佹椂 `API rate limit exceeded`
+- **瑙ｆ硶**锛氳疆璇㈤棿闅?鈮?0 s锛屽嚭閿欏氨閫€閬块噸璇曪紱鍒鍗曚釜 run 楂橀鏌?
+### 25. `continue-on-error` 浼氭妸澶辫触鏍囨垚缁垮嬀
+- **鐜拌薄**锛歳un "鎴愬姛"锛屼絾 boot.img 鍏跺疄娌＄敓鎴?- **鍘熷洜**锛欸itHub 瀵?`continue-on-error: true` 鐨勫け璐ユ楠や篃鏄剧ず success
+- **瑙ｆ硶**锛氭兂鐭ラ亾鐪熺粨鏋滐紝鐪嬭姝ラ鐨勬棩蹇楄€屼笉鏄粨璁猴紱鎴栬€呭埆鐢?continue-on-error 鎺╃洊鍏抽敭浜х墿
 
-### 16. 没有 IPA 节点
-- **现象**：`&ipa` 引用悬空
-- **解法**：从 dts 删掉（IPA 是网络加速器，不影响启动）
-
----
-
-## 五、环境与工具链
-
-### 17. Windows 无管理员 → WSL 装不了
-- **现象**：`wsl --import` 报 `WSL_E_CLASSNOTREG`，解包微软官方 msixbundle 也跑不起来（`Add-AppxPackage` 需要提权）
-- **解法**：**所有编译走 GitHub Actions**；本地只做打包（Python 跨平台）和 `fastboot`/`adb`
-
-### 18. 需要 git 但没有 → MinGit 便携版
-- **现象**：系统没有 git
-- **解法**：`MinGit-2.47.1-64-bit.zip`（45 MB，解压即用），不发安装包、不需管理员
-
-### 19. Magisk 的 su 默认不给 ADB
-- **现象**：`adb shell su -c id` 报 `Permission denied`，日志 `su: request rejected (2000)`
-- **原因**：Magisk 设置里「超级用户访问」默认是**仅应用**，shell（uid 2000）被全局拒绝——所以在"超级用户"列表里根本找不到 shell 这一条
-- **解法**：Magisk → ⚙ 设置 → 超级用户 → 超级用户访问 → **「应用和 ADB」**
-
-### 20. 必须擦 dtbo
-- **现象**：不擦的话设备树被覆盖
-- **原因**：raphael 的 ABL 会把 `dtbo` 分区的 overlay 合并到内核设备树上，我们的树被小米的覆盖
-- **解法**：`fastboot erase dtbo`（备份先做好），失败后用 `fastboot flash dtbo 备份.img` 恢复
-- **注意**：擦完 `fdt-handoff` 才能匹配到基础树 `qcom,sm8150-cdp`
+### 26. 澶ф枃浠舵帹涓嶄笂鍘?- **鐜拌薄**锛歚pre-receive hook declined`
+- **鍘熷洜**锛氭彁浜ら噷甯︿簡 128 MB 鐨?`stock/clean/boot.img`锛岃秴杩?GitHub 100 MB 鍗曟枃浠堕檺鍒?- **瑙ｆ硶**锛歚.gitignore` 鎺掗櫎 `stock/clean/`锛坆oot.img 鐢?18 MB 鐨?gzip 杩涗粨搴擄級
 
 ---
 
-## 六、GitHub Actions 的坑
+## 涓冦€丳owerShell 鏈湴鑴氭湰
 
-### 21. artifact 下载需要登录
-- **现象**：`GET /actions/artifacts/<id>/zip` 未认证返回 **401**
-- **解法**：workflow 里用 `gh release upload` 把 `boot.img` 发到 release（release asset 公开可下）
+### 27. 鏁扮粍鐨?`-notmatch` 琛屼负鍙嶇洿瑙?- **鐜拌薄**锛歚adb devices` 鏄庢槑鏈夎澶囷紝鑴氭湰鍒ゆ柇"娌℃湁璁惧"
+- **鍘熷洜**锛歚$devices -notmatch 'pattern'` 瀵?*鏁扮粍**杩斿洖"涓嶅尮閰嶇殑鍏冪礌"锛屼笉鏄竷灏斿€?- **瑙ｆ硶**锛氬厛 `-join "\`n"` 鎴愬瓧绗︿覆鍐嶅垽鏂?
+### 28. `"$var: text"` 琚綋鎴愰┍鍔ㄥ櫒寮曠敤
+- **鐜拌薄**锛歚Variable reference is not valid. ':' was not followed by a valid variable name character`
+- **瑙ｆ硶**锛氬啓鎴?`"${var}: text"`
 
-### 22. 加步骤后 run 直接 `startup_failure`（0 个 job）
-- **现象**：workflow 有效（`state=active`）、YAML 本地解析 OK，但 push 后 run 立即失败且没有任何 job
-- **原因**：`run:` 块里直接写 `${{ github.repository }}` 加上 `permissions` 改动导致解析问题（具体触发条件未完全确认）
-- **解法**：表达式放 `env:`，`run:` 里用 `$REPO`；改完确认 run 能创建 job 再加复杂度
-
-### 23. paths 过滤漏了目录
-- **现象**：修了 `tools/android-raphael.py`，CI 没触发
-- **原因**：`on.push.paths` 里没有 `tools/**`
-- **解法**：新增任何顶层目录都要同步 paths
-
-### 24. GitHub API 未认证 60 次/小时
-- **现象**：轮询 run 状态时 `API rate limit exceeded`
-- **解法**：轮询间隔 ≥30 s，出错就退避重试；别对单个 run 高频查
-
-### 25. `continue-on-error` 会把失败标成绿勾
-- **现象**：run "成功"，但 boot.img 其实没生成
-- **原因**：GitHub 对 `continue-on-error: true` 的失败步骤也显示 success
-- **解法**：想知道真结果，看该步骤的日志而不是结论；或者别用 continue-on-error 掩盖关键产物
-
-### 26. 大文件推不上去
-- **现象**：`pre-receive hook declined`
-- **原因**：提交里带了 128 MB 的 `stock/clean/boot.img`，超过 GitHub 100 MB 单文件限制
-- **解法**：`.gitignore` 排除 `stock/clean/`（boot.img 用 18 MB 的 gzip 进仓库）
+### 29. 榛樿鎵ц绛栫暐绂佹杩愯 .ps1
+- **瑙ｆ硶**锛歚powershell -NoProfile -ExecutionPolicy Bypass -File script.ps1`
 
 ---
 
-## 七、PowerShell 本地脚本
+## 鍏€侀獙璇佹柟娉?
+### 30. 鏃犱覆鍙ｆ椂鎬庝箞鍒ゆ柇鍐呮牳鏈夋病鏈夎捣鏉?- `fastboot boot` 鍚?*鍥?fastboot** = 鍐呮牳鎸備簡锛圓BL 鍥炶惤锛?- 娌℃湁 COM 鍙?= USB gadget 娌″垵濮嬪寲 = 鍐呮牳娌¤窇鍒?init
+- pstore 绌虹櫧 = 鍐呮牳杩?ramoops 閮芥病閰嶅ソ锛堟垨姝诲緱鏇存棭锛?- **椤哄簭**锛氬厛鐪?USB 鏈夋病鏈夋柊鐨?COM 鍙ｏ紝姣旂湅灞忓箷鍙潬
 
-### 27. 数组的 `-notmatch` 行为反直觉
-- **现象**：`adb devices` 明明有设备，脚本判断"没有设备"
-- **原因**：`$devices -notmatch 'pattern'` 对**数组**返回"不匹配的元素"，不是布尔值
-- **解法**：先 `-join "\`n"` 成字符串再判断
-
-### 28. `"$var: text"` 被当成驱动器引用
-- **现象**：`Variable reference is not valid. ':' was not followed by a valid variable name character`
-- **解法**：写成 `"${var}: text"`
-
-### 29. 默认执行策略禁止运行 .ps1
-- **解法**：`powershell -NoProfile -ExecutionPolicy Bypass -File script.ps1`
-
+### 31. 灞忓箷鐘舵€佹槸鏈€蹇殑淇″彿
+- 鏈夎儗鍏?logo = 鑷冲皯 DSI 琚?bootloader 鍒濆鍖栬繃
+- 鍏ㄩ粦 = 鍐呮牳鍙兘娌¤窇鍒版樉绀猴紝鎴?PMIC 娌′緵鐢?
 ---
 
-## 八、验证方法
+## 涔濄€乸mOS/Nura 鐨勯厤鏂癸紙瀵圭収鐢級
 
-### 30. 无串口时怎么判断内核有没有起来
-- `fastboot boot` 后**回 fastboot** = 内核挂了（ABL 回落）
-- 没有 COM 口 = USB gadget 没初始化 = 内核没跑到 init
-- pstore 空白 = 内核连 ramoops 都没配好（或死得更早）
-- **顺序**：先看 USB 有没有新的 COM 口，比看屏幕可靠
+浠?`nura/pmaports` 鐨?`linux-xiaomi-raphael/config-xiaomi-raphael.aarch64` 璇诲嚭鏉ョ殑锛屽€煎緱閫愭潯瀵圭収銆?
+### 32. 浠栦滑涓嶇敤 mainline 鐨?EA8076 椹卞姩
+- **鐜拌薄**锛歚# CONFIG_DRM_PANEL_SAMSUNG_AMS639RQ08 is not set`锛屾敼鐢?`CONFIG_DRM_PANEL_SS_EA8076_GLOBAL=y`
+- **鍚箟**锛氫富绾?`panel-samsung-ams639rq08.c` 鍦ㄤ粬浠殑鏈哄櫒涓?*涓嶅鐢?*锛岃嚜宸卞啓浜嗕竴涓?`panel-ss-ea8076-global.c`锛堟湭涓婃父锛?- **褰卞搷**锛歁0锛堝惎鍔ㄥ埌 shell锛夋棤鎵€璋擄紱**M1 鐐瑰睆鏃跺鏋滈粦灞忥紝浼樺厛鎬€鐤戝畠**锛屼粠 pmaports 鎷夸粬浠殑椹卞姩
 
-### 31. 屏幕状态是最快的信号
-- 有背光/logo = 至少 DSI 被 bootloader 初始化过
-- 全黑 = 内核可能没跑到显示，或 PMIC 没供电
+### 33. 浠栦滑鐢?append DTB锛屼笉寮€ FDT_HANDOFF
+- `deviceinfo_append_dtb="true"`锛宑onfig 閲屾棦娌℃湁 `CONFIG_BUILTIN_DTB` 涔熸病鏈?`CONFIG_ARM64_FDT_HANDOFF`
+- **鍚箟**锛氫粬浠殑璁惧鏍戞槸**鑷寘鍚?*鐨勶紙memory / reserved-memory 鍏ㄩ儴鍐欐锛夛紝鐩存帴杩藉姞杩?boot.img锛屽唴鏍哥敤瀹?- **瀵规瘮**锛氭垜浠綋鍓嶈蛋鐨勬槸 fdt-handoff锛堢户鎵?bootloader 鐨勫唴瀛樻槧灏勶級
+- **缁撹**锛氫袱鏉¤矾閮芥垚绔嬨€侫锛坔andoff锛夊唴瀛樻槧灏勬洿鍑嗭紱B锛坅ppend锛夋洿绠€鍗曘€佹湁绀惧尯楠岃瘉銆?*A 涓嶈灏辨崲 B**
 
----
-
-## 九、pmOS/Nura 的配方（对照用）
-
-从 `nura/pmaports` 的 `linux-xiaomi-raphael/config-xiaomi-raphael.aarch64` 读出来的，值得逐条对照。
-
-### 32. 他们不用 mainline 的 EA8076 驱动
-- **现象**：`# CONFIG_DRM_PANEL_SAMSUNG_AMS639RQ08 is not set`，改用 `CONFIG_DRM_PANEL_SS_EA8076_GLOBAL=y`
-- **含义**：主线 `panel-samsung-ams639rq08.c` 在他们的机器上**不够用**，自己写了一个 `panel-ss-ea8076-global.c`（未上游）
-- **影响**：M0（启动到 shell）无所谓；**M1 点屏时如果黑屏，优先怀疑它**，从 pmaports 拿他们的驱动
-
-### 33. 他们用 append DTB，不开 FDT_HANDOFF
-- `deviceinfo_append_dtb="true"`，config 里既没有 `CONFIG_BUILTIN_DTB` 也没有 `CONFIG_ARM64_FDT_HANDOFF`
-- **含义**：他们的设备树是**自包含**的（memory / reserved-memory 全部写死），直接追加进 boot.img，内核用它
-- **对比**：我们当前走的是 fdt-handoff（继承 bootloader 的内存映射）
-- **结论**：两条路都成立。A（handoff）内存映射更准；B（append）更简单、有社区验证。**A 不行就换 B**
-
-### 34. 他们的 config 直接印证了 VA_BITS
+### 34. 浠栦滑鐨?config 鐩存帴鍗拌瘉浜?VA_BITS
 ```
 CONFIG_ARM64_VA_BITS_48=y
 # CONFIG_ARM64_VA_BITS_52 is not set
 CONFIG_ARM64_PA_BITS_48=y
 ```
-和我在踩坑 10/11 里写的完全一致，等于社区背书。
-
-### 35. pmaports 也要稀疏克隆
-```sh
+鍜屾垜鍦ㄨ俯鍧?10/11 閲屽啓鐨勫畬鍏ㄤ竴鑷达紝绛変簬绀惧尯鑳屼功銆?
+### 35. pmaports 涔熻绋€鐤忓厠闅?```sh
 git -c http.sslVerify=false clone --depth 1 --filter=blob:none --sparse \
   https://gitlab.nura.eco/nura/pmaports.git
 cd pmaports
 git sparse-checkout set 'device/archived/linux-xiaomi-raphael' \
                         'device/archived/device-xiaomi-raphael'
 ```
-全克隆是几十万文件，没必要。
+鍏ㄥ厠闅嗘槸鍑犲崄涓囨枃浠讹紝娌″繀瑕併€?
+### 36. 鍥轰欢鍦?device 鍖呴噷鏈夋竻鍗?`device-xiaomi-raphael/APKBUILD` 鍜?`modules-initfs` 鍒椾簡鍐呮牳妯″潡涓庡浐浠舵潵婧愨€斺€擬1 涔嬪悗鐨?Wi-Fi / 鍩哄甫 / GPU 鍥轰欢鍙互鐩存帴鐓у畠浠?Android 鍒嗗尯鎻愬彇锛屼笉鐢ㄨ嚜宸辩寽銆?
+### 37. initramfs 里的空目录会丢，mount 全失败
+- **现象**：屏幕日志 `Run /init as init process` 之后紧接
+  ```
+  mount: mounting proc on /proc failed: No such file or directory
+  mount: mounting sysfs on /sys failed: No such file or directory
+  ```
+  然后就没有然后了——gadget 永远起不来。
+- **原因**：initramfs 的 `/proc`、`/sys`、`/dev` 是打包时 `mkdir` 出来的**空目录**，
+  经 cpio 再进 boot.img 后不见了；init 第一件事就是 `mount -t proc proc /proc`，
+  找不到挂载点直接失败，后面每条命令都跟着报废。
+- **解法**：让 init 自己建，别信打包结果：
+  ```sh
+  mkdir -p /proc /sys /dev /dev/pts /run /tmp
+  mount -t proc proc /proc
+  ```
+- **教训**：initramfs 的 init 要在最前面把挂载点建好，这是自制 init 的头号坑。
 
-### 36. 固件在 device 包里有清单
-`device-xiaomi-raphael/APKBUILD` 和 `modules-initfs` 列了内核模块与固件来源——M1 之后的 Wi-Fi / 基带 / GPU 固件可以直接照它从 Android 分区提取，不用自己猜。
+### 38. 修好之后才知道内核其实一直是好的
+- 用 pmOS 内核（6.16.9）+ 我们的 initramfs 启动，屏幕直接滚出内核日志：
+  `Console: switching to colour frame buffer device 135x146`、`msm_dpu bound`、
+  `gcc-sm8150`、`rpmhpd` 全在正常 probe。
+- 也就是说：**显示、时钟、电源域都是通的**，卡住的只是 userspace 的第一步。

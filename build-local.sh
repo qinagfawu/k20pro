@@ -317,19 +317,20 @@ if [ -n "${RAMDISK:-}" ]; then
 	need mkbootimg "the boot image is built with mkbootimg"
 	need unpack_bootimg "the result is verified with unpack_bootimg"
 
-	say "packing boot.img (mkbootimg v0, kernel area = Image.gz + DTB)"
+	say "packing boot.img (header v0, kernel area = Image.gz + DTB)"
 	cat "$IMAGE_GZ" "$DTB" > "$OUT_DIR/kernel-with-dtb"
 	rm -f "$OUT_DIR/boot.img"
-	mkbootimg \
+	# console=tty0 as well, so the framebuffer shows the kernel log: without
+	# it everything goes to the hardware UART and a hung boot looks like a
+	# blank screen.
+	python3 "$SCRIPT_DIR/tools/mkbootimg_v0.py" \
 		--kernel "$OUT_DIR/kernel-with-dtb" \
 		--ramdisk "$RAMDISK" \
-		--base 0x0 \
-		--kernel_offset 0x8000 \
-		--ramdisk_offset 0x1000000 \
-		--tags_offset 0x100 \
-		--pagesize 4096 \
-		--header_version 0 \
-		--cmdline "console=ttyMSM0,115200 earlycon=msm_geni_serial,0xa90000" \
+		--kernel-offset 0x8000 \
+		--ramdisk-offset 0x1000000 \
+		--tags-offset 0x100 \
+		--page-size 4096 \
+		--cmdline "console=ttyMSM0,115200 earlycon=msm_geni_serial,0xa90000 console=tty0" \
 		--output "$OUT_DIR/boot.img" 2>&1 | tee "$OUT_DIR/pack.log"
 	unpack_bootimg --boot_img "$OUT_DIR/boot.img" --out "$OUT_DIR/packed" >/dev/null
 	ls -l "$OUT_DIR/packed" | sed 's/^/    /'
