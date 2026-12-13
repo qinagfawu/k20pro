@@ -35,13 +35,9 @@ on:
 
 permissions:
   contents: read
-  issues: write
 
 concurrency:
   group: build-raphael-${{ github.ref }}
-  # A newer push replaces an older build: a full kernel compile is 30-60
-  # minutes and only the newest device tree matters.
-  cancel-in-progress: true
   cancel-in-progress: true
 
 env:
@@ -110,33 +106,6 @@ jobs:
           # linux-perpetua 7.3 has goodix.c/berlin/gt9896 but not the GTX8
           # driver (GT9886). Install it from port/drivers/goodix_gtx8.
           sh port/tools/overlay-gtx8.sh linux-perpetua
-
-      - name: Report failure as an issue
-        if: failure()
-        env:
-          GH_TOKEN: ${{ github.token }}
-          RUN_ID: ${{ github.run_id }}
-          RUN_NUMBER: ${{ github.run_number }}
-        run: |
-          # The unauthenticated Actions API cannot read logs, so put the tail of
-          # the build logs into an issue where the porting workflow can read it.
-          set -uo pipefail
-          {
-            echo "run #$RUN_NUMBER failed: https://github.com/${{ github.repository }}/actions/runs/$RUN_ID"
-            echo
-            echo '```'
-            for f in "$OUT_DIR/config.log" "$OBJDIR/devices-config.log" "$OUT_DIR/build.log" "$OUT_DIR/pack.log"; do
-              if [ -s "$f" ]; then
-                echo "=== $f ==="
-                tail -n 120 "$f"
-                echo
-              fi
-            done
-            echo '```'
-          } > /tmp/report.md
-          gh issue create --repo "${{ github.repository }}" \
-            --title "build failed: run #$RUN_NUMBER" \
-            --body-file /tmp/report.md || echo "::warning::issue creation failed"
 
       - name: Configure (devices/config $DEVICE)
         run: |
