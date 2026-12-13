@@ -1,0 +1,24 @@
+# Xiaomi Redmi K20 Pro (raphael) — Phonewave device
+
+codename = "raphael"
+model = "Xiaomi Redmi K20 Pro"
+chassis = "handset"
+soc = "sm8150"
+dtb = "qcom/sm8150-xiaomi-raphael.dtb"
+
+[display]
+# Samsung EA8076 (AMS639RQ08), 1080x2340 cmd-mode AMOLED. Confirmed from the
+# bootloader command line: msm_drm.dsi_display0=dsi_ss_fhd_ea8076_cmd_display.
+panel = "samsung,ams639rq08"
+resolution = [1080, 2340]
+refresh_hz = [60]
+
+[touch]
+# Goodix GT9889 on i2c19 (0xc88000), address 0x5d.
+controller = "goodix,gt9889"
+
+[haptics]
+# TODO(raphael): actuator model from the vendor tree (motor on TLMM 21/33/35,
+# direction TLMM 9, power TLMM 130, PM8150L PWM gpio10).
+actuator = "tbd"
+input_name = "tbd"

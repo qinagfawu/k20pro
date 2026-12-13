@@ -1,0 +1,252 @@
+name: build-raphael
+
+# Kernel + boot.img build for the Xiaomi Redmi K20 Pro / Mi 9T Pro
+# (raphael, SM8150) on linux-perpetua.
+#
+# This workflow lives in the port repository: it checks this repository out as
+# the overlay and linux-perpetua as the kernel source, copies the device files
+# in, then runs the same commands as build-local.sh.
+#
+# The stock boot.img is proprietary and is NOT in this repository by default.
+# Put it at stock/raphael-boot.img (the workflow also looks for
+# linux-perpetua/stock/raphael-boot.img) to get a flashable boot.img artifact.
+# Without it the workflow still builds Image + dtbs.
+
+on:
+  workflow_dispatch:
+    inputs:
+      kernel_ref:
+        description: 'linux-perpetua branch, tag or commit'
+        required: false
+        default: perpetua/v7.3
+      stock_boot_img:
+        description: 'repo-relative path to the stock boot.img (optional)'
+        required: false
+        default: stock/raphael-boot.img
+  push:
+    branches: [main, master]
+    paths:
+      - 'devices/**'
+      - 'arch/**'
+      - 'stock/**'
+      - 'build-local.sh'
+      - 'README-BUILD.md'
+      - '.github/workflows/build-raphael.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-raphael-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  DEVICE: raphael
+  KERNEL_REPO: denialwm/linux-perpetua
+  KERNEL_REF: ${{ github.event.inputs.kernel_ref || 'perpetua/v7.3' }}
+  OBJDIR: ${{ github.workspace }}/build-raphael
+  OUT_DIR: ${{ github.workspace }}/out
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - name: Checkout port overlay
+        uses: actions/checkout@v4
+        with:
+          path: port
+
+      - name: Checkout linux-perpetua (${{ env.KERNEL_REF }})
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ env.KERNEL_REPO }}
+          ref: ${{ env.KERNEL_REF }}
+          path: linux-perpetua
+          fetch-depth: 1
+
+      - name: Install build dependencies
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            clang lld llvm device-tree-compiler python3 \
+            bc bison flex libssl-dev libelf-dev dwarves \
+            mkbootimg liblz4-1 cpio xz-utils zstd
+          clang --version | head -n1
+          ld.lld --version
+          dtc --version
+
+      - name: Overlay raphael device files
+        run: |
+          set -euo pipefail
+          K=linux-perpetua
+          install -d "$K/devices/$DEVICE" "$K/arch/arm64/configs" "$K/arch/arm64/boot/dts/qcom"
+          cp -f "port/devices/$DEVICE/device" "port/devices/$DEVICE/kernel.config" "$K/devices/$DEVICE/"
+          cp -f port/arch/arm64/configs/sm8150.config "$K/arch/arm64/configs/"
+          cp -f port/arch/arm64/boot/dts/qcom/sm8150-xiaomi-raphael.dts* "$K/arch/arm64/boot/dts/qcom/"
+
+          LINE="$(grep -E 'sm8150-xiaomi-raphael\.dtb' port/arch/arm64/boot/dts/qcom/Makefile.additions | tail -n1 | sed 's/^[[:space:]]*//')"
+          MAKE="$K/arch/arm64/boot/dts/qcom/Makefile"
+          if ! grep -qF "$LINE" "$MAKE"; then
+            if grep -q 'sm8150-mtp\.dtb' "$MAKE"; then
+              sed -i "\|sm8150-mtp\.dtb|a $LINE" "$MAKE"
+            else
+              printf '%s\n' "$LINE" >> "$MAKE"
+            fi
+          fi
+          grep -n 'sm8150-xiaomi-raphael' "$MAKE"
+
+      - name: Configure (devices/config $DEVICE)
+        run: |
+          set -euo pipefail
+          mkdir -p "$OUT_DIR"
+          cd linux-perpetua
+          # CHECK: devices/README runs this as ARCH=arm64 LLVM=1 devices/config
+          # DEVICE OBJDIR from the top of the tree. It writes .config and
+          # devices-config.log into OBJDIR and fails when Kconfig drops a value
+          # one of the fragments asks for.
+          ARCH=arm64 LLVM=1 sh ./devices/config "$DEVICE" "$OBJDIR" 2>&1 | tee "$OUT_DIR/config.log"
+          test -f "$OBJDIR/.config"
+          grep -E '^CONFIG_BUILTIN_DTB_NAME=' "$OBJDIR/.config"
+
+      - name: Build Image and dtbs
+        run: |
+          set -euo pipefail
+          cd linux-perpetua
+          make -j"$(nproc)" ARCH=arm64 LLVM=1 O="$OBJDIR" Image dtbs 2>&1 | tee "$OUT_DIR/build.log"
+
+      - name: Collect artifacts
+        run: |
+          set -euo pipefail
+          mkdir -p "$OUT_DIR/artifacts"
+          DTB_NAME="$(sed -n 's/^CONFIG_BUILTIN_DTB_NAME="\(.*\)"$/\1/p' "$OBJDIR/.config" | tail -n1)"
+          test -n "$DTB_NAME"
+          DTB="$OBJDIR/arch/arm64/boot/dts/$DTB_NAME.dtb"
+          test -f "$OBJDIR/arch/arm64/boot/Image"
+          test -f "$DTB"
+          cp "$OBJDIR/arch/arm64/boot/Image" "$OUT_DIR/artifacts/Image"
+          cp "$DTB" "$OUT_DIR/artifacts/$DEVICE.dtb"
+          cp "$OBJDIR/.config" "$OUT_DIR/artifacts/kernel.config"
+          if [ -f "$OBJDIR/devices-config.log" ]; then
+            cp "$OBJDIR/devices-config.log" "$OUT_DIR/artifacts/"
+          fi
+          if [ -f "$OBJDIR/System.map" ]; then
+            cp "$OBJDIR/System.map" "$OUT_DIR/artifacts/"
+          fi
+          ls -l "$OUT_DIR/artifacts"
+
+      - name: Locate stock boot.img
+        id: stock
+        env:
+          INPUT_STOCK: ${{ github.event.inputs.stock_boot_img }}
+        run: |
+          set -euo pipefail
+          CANDIDATES=()
+          if [ -n "$INPUT_STOCK" ]; then
+            CANDIDATES+=("$INPUT_STOCK" "port/$INPUT_STOCK")
+          fi
+          CANDIDATES+=("port/stock/raphael-boot.img" "stock/raphael-boot.img"
+                       "port/stock/raphael-boot.img.gz" "stock/raphael-boot.img.gz"
+                       "linux-perpetua/stock/raphael-boot.img")
+          for p in "${CANDIDATES[@]}"; do
+            if [ -f "$p" ]; then
+              case "$p" in
+                *.gz)
+                  # The repository carries the 18 MiB gzip instead of the
+                  # 128 MiB partition image; CI unpacks it to a scratch path.
+                  gunzip -c "$p" > "$RUNNER_TEMP/raphael-boot.img"
+                  echo "unpacked $p -> $RUNNER_TEMP/raphael-boot.img"
+                  p="$RUNNER_TEMP/raphael-boot.img"
+                  ;;
+              esac
+              echo "path=$p" >> "$GITHUB_OUTPUT"
+              echo "using stock boot.img: $p"
+              exit 0
+            fi
+          done
+          echo "path=" >> "$GITHUB_OUTPUT"
+          echo "::notice::no stock boot.img found; building Image + dtbs only (see README-BUILD.md)"
+
+      - name: Pack boot.img (android-raphael)
+        if: steps.stock.outputs.path != ''
+        env:
+          STOCK: ${{ steps.stock.outputs.path }}
+        run: |
+          set -euo pipefail
+          # CHECK: avbtool is not packaged for Ubuntu. AOSP ships it as a
+          # Python script; this pins a LineageOS mirror branch. Swap in a tag
+          # or the android.googlesource.com copy if you need reproducibility.
+          BIN="$RUNNER_TEMP/bin"
+          mkdir -p "$BIN"
+          if ! command -v avbtool >/dev/null 2>&1; then
+            curl -fsSL \
+              https://raw.githubusercontent.com/LineageOS/android_external_avb/lineage-24.0/avbtool.py \
+              -o "$BIN/avbtool"
+            chmod +x "$BIN/avbtool"
+          fi
+          export PATH="$BIN:$PATH"
+          command -v unpack_bootimg avbtool
+
+          DTB_NAME="$(sed -n 's/^CONFIG_BUILTIN_DTB_NAME="\(.*\)"$/\1/p' "$OBJDIR/.config" | tail -n1)"
+          DTB="$OBJDIR/arch/arm64/boot/dts/$DTB_NAME.dtb"
+          test -f "$DTB"
+
+          # android-raphael.py needs a ramdisk. Prefer an initramfs committed
+          # next to the stock image, otherwise reuse the template's (Android
+          # init, which will not boot a mainline kernel).
+          RAMDISK=""
+          for r in port/stock/initramfs.cpio.gz stock/initramfs.cpio.gz; do
+            if [ -f "$r" ]; then
+              RAMDISK="$r"
+              echo "using initramfs: $r"
+              break
+            fi
+          done
+          if [ -z "$RAMDISK" ]; then
+            unpack_bootimg --boot_img "$STOCK" --out "$RUNNER_TEMP/stock" >/dev/null
+            RAMDISK="$RUNNER_TEMP/stock/ramdisk"
+            echo "::warning::no initramfs in stock/; reusing the stock boot.img ramdisk (Android init), which will not boot a mainline kernel"
+          fi
+          if [ ! -s "$RAMDISK" ]; then
+            echo "::error::the ramdisk is empty; commit stock/initramfs.cpio.gz or use a stock boot.img that carries one"
+            exit 1
+          fi
+
+          rm -f "$OUT_DIR/boot.img"
+          python3 port/tools/android-raphael.py \
+            "$STOCK" "$OUT_DIR/artifacts/Image" "$DTB" "$RAMDISK" "$OUT_DIR/boot.img" \
+            "$OUT_DIR/evidence" 2>&1 | tee "$OUT_DIR/pack.log"
+          test "$(stat -c %s "$OUT_DIR/boot.img")" = "$(stat -c %s "$STOCK")"
+
+      - name: Show configuration log on failure
+        if: failure()
+        run: |
+          set -uo pipefail
+          echo "::group::out/config.log"
+          tail -n 200 "$OUT_DIR/config.log" 2>/dev/null || true
+          echo "::endgroup::"
+          echo "::group::objdir/devices-config.log"
+          tail -n 200 "$OBJDIR/devices-config.log" 2>/dev/null || true
+          echo "::endgroup::"
+          echo "::group::out/build.log"
+          tail -n 200 "$OUT_DIR/build.log" 2>/dev/null || true
+          echo "::endgroup::"
+          echo "::group::objdir/.config (CONFIG_BUILTIN_DTB_NAME)"
+          grep -E '^CONFIG_BUILTIN_DTB_NAME=' "$OBJDIR/.config" 2>/dev/null || true
+          echo "::endgroup::"
+          {
+            echo "### build-raphael failed"
+            echo
+            echo "config/devices-config/build logs are in the run log and in the artifact."
+            echo "Most common cause: a fragment asks for a symbol Kconfig dropped."
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: raphael-${{ github.run_number }}
+          path: out/
+          if-no-files-found: warn
+          retention-days: 14

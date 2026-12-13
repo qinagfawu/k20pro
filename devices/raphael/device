@@ -1,0 +1,5 @@
+# Xiaomi Redmi K20 Pro / Mi 9T Pro (raphael / raphaelin)
+name='Xiaomi Redmi K20 Pro'
+vendor=qcom
+soc=sm8150
+boot=android-legacy

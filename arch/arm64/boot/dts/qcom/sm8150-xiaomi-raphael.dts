@@ -1,0 +1,12 @@
+// SPDX-License-Identifier: GPL-2.0
+/*
+ * Xiaomi Redmi K20 Pro / Mi 9T Pro (raphael / raphaelin).
+ *
+ * Board entry point; everything lives in the .dtsi so the same tree can be
+ * reused for variants (raphaelin, the 855+ "Premium" model, shares the
+ * board file).
+ */
+
+/dts-v1/;
+
+#include "sm8150-xiaomi-raphael.dtsi"

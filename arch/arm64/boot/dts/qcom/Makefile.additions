@@ -1,0 +1,6 @@
+# Add to arch/arm64/boot/dts/qcom/Makefile (linux-perpetua)
+#
+# The device tree has to be registered or CONFIG_BUILTIN_DTB_NAME has
+# nothing to embed. Insert the line alphabetically among the sm8150 entries:
+
+dtb-$(CONFIG_ARCH_QCOM) += sm8150-xiaomi-raphael.dtb

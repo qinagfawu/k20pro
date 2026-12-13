@@ -1,0 +1,7 @@
+﻿adb.exe : cat: /proc/cmdline: Permission denied
+所在位置 行:1 字符: 407
++ ... -name.txt -Encoding UTF8; & $adb shell cat /proc/cmdline 2>&1 | Out-F ...
++                               ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (cat: /proc/cmdline: Permission denied:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 

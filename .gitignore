@@ -1,0 +1,22 @@
+# Large, personal, or generated files that must not go to GitHub.
+
+# Partitions dumped from the phone: personal (persist carries the fingerprint
+# templates) and far too big for a repository.
+device-dump/backup/
+
+# The uncompressed stock image; the .img.gz next to it is what CI uses.
+stock/raphael-boot.img
+
+# Build output.
+out/
+obj/
+*.log
+
+# Device dumps that are images, not text.
+device-dump/*.img
+device-dump/tools/
+
+
+__pycache__/
+*.pyc
+
