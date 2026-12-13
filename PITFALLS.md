@@ -58,6 +58,30 @@
 - **原因**：`ARM64_FDT_HANDOFF` 只在**收到的树匹配** `/chosen/fdt-handoff` 时才切换到内建树。塞我们自己的 DTB（compatible `xiaomi,raphael`）→ 不匹配 → 内核拿那棵"裸"树启动
 - **解法**：payload 保留**模板原有的厂商 DTB**（`qcom,sm8150-cdp` / `RAPHAEL`），让 handoff 生效
 
+### 8b. 真正能启动的格式：gzip(Image) + 追加 DTB，header v0 ⭐
+- **现象**：用小米模板（header v1 + UNCOMPRESSED_IMG）怎么都起不来；用 mkbootimg 的 v0 也起不来
+- **真相**：拿 pmOS 那个**实测能启动**的 boot.img 拆开看，它的 kernel 区是
+  ```
+  gzip(Image 45.3 MB) + 追加 DTB (102 KB, compatible "xiaomi,raphael")
+  ```
+  头部 `header_version = 0`、`kernel_addr = 0x8000`、无 AVB footer。
+  单用 `mkbootimg --kernel Image.gz` 少了**追加 DTB**这一步，内核拿不到设备树。
+- **解法**：
+  ```sh
+  cat Image.gz raphael.dtb > kernel-with-dtb
+  mkbootimg --kernel kernel-with-dtb --ramdisk initramfs.cpio.gz \
+    --kernel_offset 0x8000 --ramdisk_offset 0x1000000 --tags_offset 0x100 \
+    --pagesize 4096 --header_version 0 \
+    --cmdline "console=ttyMSM0,115200 earlycon=msm_geni_serial,0xa90000"
+  ```
+- **验证技巧**：`gzip.decompress` 报 `Not a gzipped file (b'\xd0\r')` 就是"gzip 后面紧跟 FDT"的信号，用 `zlib.decompressobj(31)` 取 `unused_data`
+
+### 8c. 最有效的一步：先刷社区验证过的镜像
+- 把 [GengWei1997/Nura-raphael-ci](https://github.com/GengWei1997/Nura-raphael-ci) release 里的 `boot.img`（30 MB）`fastboot boot` 进去
+- 结果：屏幕亮、`Kernel: 7.3.0-raphael`、进 pmOS debug shell（"Waiting for root partition"）
+- **一下子把"硬件/bootloader/设备树有没有问题"全部排除**，只剩打包格式要调
+- 这个仓库还有 `firmware-xiaomi-raphael`（61.8 MB，Wi-Fi/GPU/modem 固件）和完整 `phosh.img.gz`
+
 ---
 
 ## 三、内核配置（最能坑人的地方）
