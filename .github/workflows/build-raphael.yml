@@ -36,7 +36,7 @@ on:
       - '.github/workflows/build-raphael.yml'
 
 permissions:
-  contents: read
+  contents: write
 
 concurrency:
   group: build-raphael-${{ github.ref }}
@@ -272,3 +272,22 @@ jobs:
           path: out/
           if-no-files-found: warn
           retention-days: 14
+
+      # Artifact downloads need a logged-in session; a release asset does not,
+      # so the checkout-free download URL is what a porting session can fetch.
+      - name: Publish boot.img as a release asset
+        if: success()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -uo pipefail
+          TAG=build-latest
+          ASSET=boot.img
+          test -f "$OUT_DIR/$ASSET" || { echo "::warning::no boot.img to publish"; exit 0; }
+          # One rolling tag keeps the asset list short; assets are replaced.
+          gh release view "$TAG" --repo "$REPO" >/dev/null 2>&1 ||
+            gh release create "$TAG" --repo "$REPO" --title "latest raphael build" \
+              --notes "Rolling build of the raphael port. Download boot.img below." || exit 0
+          gh release upload "$TAG" "$OUT_DIR/$ASSET" --repo "$REPO" --clobber || exit 0
+          echo "published release asset boot.img under tag $TAG"

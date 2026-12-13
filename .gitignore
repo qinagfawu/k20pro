@@ -20,3 +20,8 @@ device-dump/tools/
 __pycache__/
 *.pyc
 
+
+# Raw partition dumps pulled out of the MIUI fastboot package.
+stock/clean/
+device-dump/backup/
+
