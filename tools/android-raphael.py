@@ -80,9 +80,16 @@ def main():
     payload = MARKER + image[16:] + dtb
 
     initrd = ramdisk_path.read_bytes()
-    import gzip
-    assert gzip.decompress(initrd)[:6] in (b"070701", b"070702"), (
-        "ramdisk is not gzip newc")
+    # Stock raphael ships an *uncompressed* newc cpio ramdisk; an initramfs we
+    # build ourselves may be gzipped. Accept both, refuse anything else.
+    if initrd[:6] not in (b"070701", b"070702"):
+        import gzip
+        try:
+            unpacked = gzip.decompress(initrd)
+        except OSError as exc:
+            raise SystemExit(f"{ramdisk_path}: not a cpio or gzip cpio: {exc}")
+        assert unpacked[:6] in (b"070701", b"070702"), (
+            f"{ramdisk_path}: gzip stream does not hold a newc cpio")
 
     header = bytearray(stock[:page])
     struct.pack_into("<I", header, 8, len(payload))
