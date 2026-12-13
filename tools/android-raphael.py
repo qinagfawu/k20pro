@@ -66,7 +66,12 @@ def main():
         f"{stock_kernel[:16]!r}")
 
     image = image_path.read_bytes()
-    assert image[56:60] == ARM64_MAGIC, "not an ARM64 Image"
+    # A stock arm64 Image carries "ARM\x64" at 0x38. Some vendor kernels add a
+    # header word and put it at 0x40; accept either and remember the offset so
+    # the marker still overwrites exactly the bytes the stock image overwrote.
+    magic_off = [o for o in (56, 64) if image[o:o + 4] == ARM64_MAGIC]
+    if not magic_off:
+        raise SystemExit(f"{image_path}: no arm64 magic at 0x38/0x40")
     dtb = dtb_path.read_bytes()
     assert dtb[:4] == b"\xd0\x0d\xfe\xed", "not a flattened device tree"
 

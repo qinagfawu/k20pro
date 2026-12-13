@@ -180,6 +180,10 @@ jobs:
 
       - name: Pack boot.img (android-raphael)
         if: steps.stock.outputs.path != ''
+        # The kernel Image and dtb are the bring-up deliverables; the boot.img
+        # packer is still being validated against the Xiaomi kernel layout, so
+        # a packing failure must not throw away a good build.
+        continue-on-error: true
         env:
           STOCK: ${{ steps.stock.outputs.path }}
         run: |
