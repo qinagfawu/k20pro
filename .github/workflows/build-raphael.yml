@@ -212,8 +212,17 @@ jobs:
           fi
 
           rm -f "$OUT_DIR/boot.img"
+          # The kernel area is gzip(Image) followed by the board DTB, which is
+          # what the pmOS image that boots does: its kernel region decompresses
+          # to a 45 MB Image plus a 102 KB tree compatible xiaomi,raphael.
+          DTB_NAME="$(sed -n 's/^CONFIG_BUILTIN_DTB_NAME="\(.*\)"$/\1/p' "$OBJDIR/.config" | tail -n1)"
+          DTB="$OBJDIR/arch/arm64/boot/dts/$DTB_NAME.dtb"
+          test -f "$DTB" || { echo "::error::no $DTB"; exit 1; }
+          cat "$OBJDIR/arch/arm64/boot/Image.gz" "$DTB" > "$RUNNER_TEMP/kernel-with-dtb"
+          ls -l "$RUNNER_TEMP/kernel-with-dtb" "$DTB" | sed 's/^/  /'
+
           mkbootimg \
-            --kernel "$OBJDIR/arch/arm64/boot/Image.gz" \
+            --kernel "$RUNNER_TEMP/kernel-with-dtb" \
             --ramdisk "$RAMDISK" \
             --base 0x0 \
             --kernel_offset 0x8000 \
