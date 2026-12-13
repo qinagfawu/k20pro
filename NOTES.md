@@ -77,14 +77,26 @@ pwm: pm8150l gpio10
 
 - [x] **机型确认**：`raphael`（K20 Pro / Mi 9T Pro，SD855）、`raphaelin`（至尊版，SD855+），同一套板级文件
 - [x] **面板确认**：Samsung EA8076（AMS639RQ08），cmdline 实证
-- [x] **面板驱动**：主线 `panel-samsung-ams639rq08.c` 现成，devicetree 已接好
+- [x] **面板驱动**：主线 `panel-samsung-ams639rq08.c` 现成
+- [x] **触摸驱动**：主线 `goodix_gtx8.c` 原生支持 `goodix,gt9886`（`CONFIG_TOUCHSCREEN_GOODIX_GTX8`），**无需移植下游驱动**
+- [x] **设备树**：直接采用 pmOS/Nura 社区实机验证过的 `sm8150-xiaomi-raphael.dts`（1086 行，含 reserved-memory/framebuffer/IPA/modem）
 - [x] **boot.img 模板**：实机 dd 导出，header v1 + UNCOMPRESSED_IMG 布局，打包脚本 `tools/android-raphael.py`
-- [ ] **触摸**：主线 `goodix.c` 不含 GT9886/GT9889，需要移植下游 goodix_ts 驱动，或写 minimal 驱动（上电 + 读坐标）
+- [ ] **第一次编译**：CI 验证 Kconfig/DTS（进行中）
+- [ ] **initramfs**：带 USB ECM + SSH 的最小 rootfs（M0 验收）
 - [ ] **凭据存储**：persist 分区里的指纹模板，Denial 的用户态服务需要对接 Goodix 光学传感器（Phonewave `services/fingerprint`）
 - [ ] **haptics**：Phonewave `services/haptics/hapticd`，需要 raphael 的 GPIO/PWM 映射
 - [ ] **基带**：dmail + ModemManager，先跑通 SIM 识别/数据，再谈通话
-- [ ] **充电**：PM8150B 驱动主线有，核对 DTS 的 `pm8150b_charger` 节点接地
+- [ ] **固件**：GPU/WiFi/modem 固件需从 Android 分区提取（pmOS 的 pmaports firmware 包是同源参考）
 - [ ] **相机**：camss 主线支持有限，K20 Pro 的三摄（IMX586 + 超广角 + 长焦）大概率不可用，先不做
+
+## 四之二、社区参考（重要）
+
+- **Nura（原 postmarketOS）xiaomi-raphael**：屏幕/触摸/USB/3D/蓝牙/自动亮度均已 works，主线 6.16.9
+  - 设备包：https://gitlab.nura.eco/nura/pmaports/-/tree/main/device/archived/device-xiaomi-raphael
+  - 内核包：https://gitlab.nura.eco/nura/pmaports/-/tree/main/device/archived/linux-xiaomi-raphael
+  - **注意：启动前需擦除 dtbo 分区**（Nura 官方说明）
+- **SM8150 主线内核树**：https://gitlab.nura.eco/soc/qualcomm-sm8150/linux（分支 `sm8150/6.17`）
+  - 本目录 `mainline/pmos-sm8150-xiaomi-raphael.dts` 即从中提取
 
 ## 五、调试与验证方式
 
