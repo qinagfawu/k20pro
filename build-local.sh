@@ -273,15 +273,16 @@ if ! grep -q '^CONFIG_BUILTIN_DTB=y' "$OBJDIR/.config"; then
 fi
 
 # --- build -----------------------------------------------------------------
-say "build: Image dtbs (JOBS=$JOBS)"
-if ! ( cd "$KSRC" && make -j"$JOBS" ARCH=arm64 LLVM=1 O="$OBJDIR" Image dtbs ) 2>&1 |
+say "build: Image.gz dtbs (JOBS=$JOBS)"
+if ! ( cd "$KSRC" && make -j"$JOBS" ARCH=arm64 LLVM=1 O="$OBJDIR" CC="${CC:-clang}" Image.gz dtbs ) 2>&1 |
 	tee "$OUT_DIR/build.log"; then
 	die "make failed (see $OUT_DIR/build.log); the first build of a new device tree normally needs DTS fixes"
 fi
 
 IMAGE="$OBJDIR/arch/arm64/boot/Image"
+IMAGE_GZ="$OBJDIR/arch/arm64/boot/Image.gz"
 DTB="$OBJDIR/arch/arm64/boot/dts/$DTB_NAME.dtb"
-[ -f "$IMAGE" ] || die "no $IMAGE after the build"
+[ -f "$IMAGE_GZ" ] || die "no $IMAGE_GZ after the build"
 if [ ! -f "$DTB" ]; then
 	die "no $DTB: is the DTB registered in arch/arm64/boot/dts/qcom/Makefile? (Makefile.additions)"
 fi
@@ -289,7 +290,8 @@ fi
 # --- artifacts -------------------------------------------------------------
 say "artifacts -> $OUT_DIR/artifacts"
 mkdir -p "$OUT_DIR/artifacts"
-cp -f "$IMAGE" "$OUT_DIR/artifacts/Image"
+[ -f "$IMAGE" ] && cp -f "$IMAGE" "$OUT_DIR/artifacts/Image"
+cp -f "$IMAGE_GZ" "$OUT_DIR/artifacts/Image.gz"
 cp -f "$DTB" "$OUT_DIR/artifacts/$DEVICE.dtb"
 cp -f "$OBJDIR/.config" "$OUT_DIR/artifacts/kernel.config"
 cp -f "$OBJDIR/devices-config.log" "$OUT_DIR/artifacts/devices-config.log" 2>/dev/null || true
@@ -298,50 +300,41 @@ if [ -f "$OBJDIR/System.map" ]; then
 fi
 
 # --- pack ------------------------------------------------------------------
-# CHECK: devices/boot/android-raphael.py keeps the template's header, page
-# size and AVB properties and rebuilds the kernel area as
-#   UNCOMPRESSED_IMG + raw arm64 Image[16:] + the vendor DTBs
-#   android-raphael.py TEMPLATE IMAGE RAMDISK OUTPUT [EVIDENCE]
-# It runs avbtool and unpack_bootimg (no mkbootimg, no liblz4).
-if [ -n "$BOOT_IMG" ]; then
-	[ -f "$BOOT_IMG" ] || die "$BOOT_IMG: missing"
-	BOOT_IMG="$(cd -- "$(dirname -- "$BOOT_IMG")" && pwd)/$(basename -- "$BOOT_IMG")"
+# The image that boots is a header-v0 mkbootimg image whose kernel area is
+# gzip(Image) followed by the board DTB; that is exactly what the pmOS
+# raphael image carries. No stock template and no AVB footer are involved.
+if [ -z "${RAMDISK:-}" ] && [ -f "$OUT_DIR/initramfs.cpio.gz" ]; then
+	RAMDISK="$OUT_DIR/initramfs.cpio.gz"
+fi
+if [ -z "${RAMDISK:-}" ] && [ -f "$SCRIPT_DIR/initramfs/init" ]; then
+	say "ramdisk: building the rescue initramfs"
+	sh "$SCRIPT_DIR/tools/build-initramfs.sh" "$OUT_DIR/initramfs.cpio.gz"
+	RAMDISK="$OUT_DIR/initramfs.cpio.gz"
+fi
 
-	need python3 "devices/boot/android-raphael.py"
-	need unpack_bootimg "android-raphael.py verifies its output with unpack_bootimg"
-	need avbtool "the template's AVB properties are kept with avbtool"
+if [ -n "${RAMDISK:-}" ]; then
+	[ -f "$RAMDISK" ] || die "$RAMDISK: missing"
+	need mkbootimg "the boot image is built with mkbootimg"
+	need unpack_bootimg "the result is verified with unpack_bootimg"
 
-	check_template "$BOOT_IMG"
-
-	if [ -z "${RAMDISK:-}" ]; then
-		RAMDISK="$OUT_DIR/stock-ramdisk"
-		say "ramdisk: extracting the template's own"
-		extract_ramdisk "$BOOT_IMG" "$RAMDISK"
-		warn "the stock ramdisk is Android's init and will not boot a mainline kernel;"
-		warn "pass RAMDISK=<your initramfs.cpio.gz> for an image you can actually boot"
-	else
-		[ -f "$RAMDISK" ] || die "$RAMDISK: missing"
-		RAMDISK="$(cd -- "$(dirname -- "$RAMDISK")" && pwd)/$(basename -- "$RAMDISK")"
-	fi
-
-	[ -f "$KSRC/devices/boot/android-raphael.py" ] ||
-		die "devices/boot/android-raphael.py is missing; run without NO_OVERLAY=1 or copy port/tools/android-raphael.py there"
-
-	say "packing boot.img (android-raphael)"
+	say "packing boot.img (mkbootimg v0, kernel area = Image.gz + DTB)"
+	cat "$IMAGE_GZ" "$DTB" > "$OUT_DIR/kernel-with-dtb"
 	rm -f "$OUT_DIR/boot.img"
-	rm -rf "$OUT_DIR/evidence"
-	if ! python3 "$KSRC/devices/boot/android-raphael.py" "$BOOT_IMG" "$IMAGE" "$RAMDISK" \
-		"$OUT_DIR/boot.img" "$OUT_DIR/evidence" \
-		>"$OUT_DIR/pack.log" 2>&1; then
-		sed 's/^/    /' "$OUT_DIR/pack.log" >&2
-		die "packing failed (see $OUT_DIR/pack.log); the common causes are an Image that does not fit the boot partition, a template whose kernel area is not the UNCOMPRESSED_IMG layout, or a missing avbtool"
-	fi
-	sed 's/^/    /' "$OUT_DIR/pack.log"
-
-	[ "$(stat -c %s "$OUT_DIR/boot.img")" = "$(stat -c %s "$BOOT_IMG")" ] ||
-		die "$OUT_DIR/boot.img is not the template's size; the partition layout changed"
+	mkbootimg \
+		--kernel "$OUT_DIR/kernel-with-dtb" \
+		--ramdisk "$RAMDISK" \
+		--base 0x0 \
+		--kernel_offset 0x8000 \
+		--ramdisk_offset 0x1000000 \
+		--tags_offset 0x100 \
+		--pagesize 4096 \
+		--header_version 0 \
+		--cmdline "console=ttyMSM0,115200 earlycon=msm_geni_serial,0xa90000" \
+		--output "$OUT_DIR/boot.img" 2>&1 | tee "$OUT_DIR/pack.log"
+	unpack_bootimg --boot_img "$OUT_DIR/boot.img" --out "$OUT_DIR/packed" >/dev/null
+	ls -l "$OUT_DIR/packed" | sed 's/^/    /'
 else
-	warn "no BOOT_IMG given: built Image and dtbs only (pass the stock boot.img to pack boot.img)"
+	warn "no RAMDISK given and none built: artifacts only (boot.img needs one)"
 fi
 
 # --- checksums / summary ---------------------------------------------------
@@ -349,8 +342,8 @@ fi
 	cd "$OUT_DIR"
 	{
 		find artifacts -maxdepth 1 -type f -print
-		if [ -f boot.img ]; then printf 'boot.img\n'; fi
-		if [ -f pack.log ]; then printf 'pack.log\n'; fi
+		[ -f boot.img ] && printf 'boot.img\n'
+		[ -f pack.log ] && printf 'pack.log\n'
 	} | sort | xargs -r sha256sum > sha256sums.txt
 )
 say "done"
@@ -360,7 +353,8 @@ find "$OUT_DIR" -maxdepth 2 -type f \( -path '*/artifacts/*' -o -name 'boot.img'
 cat <<EOF
 
 Next:
+  fastboot erase dtbo                  # the ABL overlay would override our tree
   fastboot boot $OUT_DIR/boot.img      # try without writing a partition
-  fastboot flash boot $OUT_DIR/boot.img  # only after it boots
-  fastboot flash boot stock-boot.img   # back to MIUI
+  fastboot flash boot $OUT_DIR/boot.img
+  fastboot flash dtbo <backup/dtbo.img> && fastboot reboot   # back to MIUI
 EOF
