@@ -1,4 +1,4 @@
-#!/usr/bin/env bash
+﻿#!/usr/bin/env bash
 # SPDX-License-Identifier: GPL-2.0
 #
 # Build the linux-perpetua kernel for the Xiaomi Redmi K20 Pro / Mi 9T Pro
@@ -300,8 +300,8 @@ fi
 # --- pack ------------------------------------------------------------------
 # CHECK: devices/boot/android-raphael.py keeps the template's header, page
 # size and AVB properties and rebuilds the kernel area as
-#   UNCOMPRESSED_IMG + raw arm64 Image[16:] + our DTB
-#   android-raphael.py TEMPLATE IMAGE DTB RAMDISK OUTPUT [EVIDENCE]
+#   UNCOMPRESSED_IMG + raw arm64 Image[16:] + the vendor DTBs
+#   android-raphael.py TEMPLATE IMAGE RAMDISK OUTPUT [EVIDENCE]
 # It runs avbtool and unpack_bootimg (no mkbootimg, no liblz4).
 if [ -n "$BOOT_IMG" ]; then
 	[ -f "$BOOT_IMG" ] || die "$BOOT_IMG: missing"
@@ -330,7 +330,7 @@ if [ -n "$BOOT_IMG" ]; then
 	say "packing boot.img (android-raphael)"
 	rm -f "$OUT_DIR/boot.img"
 	rm -rf "$OUT_DIR/evidence"
-	if ! python3 "$KSRC/devices/boot/android-raphael.py" "$BOOT_IMG" "$IMAGE" "$DTB" "$RAMDISK" \
+	if ! python3 "$KSRC/devices/boot/android-raphael.py" "$BOOT_IMG" "$IMAGE" "$RAMDISK" \
 		"$OUT_DIR/boot.img" "$OUT_DIR/evidence" \
 		>"$OUT_DIR/pack.log" 2>&1; then
 		sed 's/^/    /' "$OUT_DIR/pack.log" >&2

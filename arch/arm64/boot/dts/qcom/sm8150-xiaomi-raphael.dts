@@ -62,6 +62,19 @@
 		stdout-path = "serial0:115200n8";
 		bootargs = "earlycon console=ttyMSM0,115200";
 
+		/*
+		 * The ABL boots the vendor tree it carries (compatible
+		 * qcom,sm8150-cdp, model RAPHAEL). ARM64_FDT_HANDOFF swaps in
+		 * this tree when that is what arrives, keeping the memory map,
+		 * the firmware reservations and, with keep-initrd, the
+		 * initramfs we put in boot.img.
+		 */
+		fdt-handoff {
+			stock-compatible = "qcom,sm8150-cdp", "qcom,sm8150";
+			stock-model = "RAPHAEL";
+			keep-initrd;
+		};
+
 		framebuffer: framebuffer@9c000000 {
 			compatible = "simple-framebuffer";
 			reg = <0 0x9c000000 0 (1080 * 2340 * 4)>;

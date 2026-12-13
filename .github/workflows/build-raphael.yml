@@ -236,8 +236,10 @@ jobs:
           fi
 
           rm -f "$OUT_DIR/boot.img"
+          # No DTB argument: the packer keeps the vendor DTBs appended to the
+          # stock kernel, which is what makes the ARM64_FDT_HANDOFF match work.
           python3 port/tools/android-raphael.py \
-            "$STOCK" "$OUT_DIR/artifacts/Image" "$DTB" "$RAMDISK" "$OUT_DIR/boot.img" \
+            "$STOCK" "$OUT_DIR/artifacts/Image" "$RAMDISK" "$OUT_DIR/boot.img" \
             "$OUT_DIR/evidence" 2>&1 | tee "$OUT_DIR/pack.log"
           test "$(stat -c %s "$OUT_DIR/boot.img")" = "$(stat -c %s "$STOCK")"
 

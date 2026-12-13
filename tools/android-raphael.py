@@ -1,4 +1,4 @@
-#!/usr/bin/env python3
+﻿#!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-2.0-only
 """Pack an Android v1 boot image whose kernel area is uncompressed.
 
@@ -11,7 +11,7 @@ i.e. the 16-byte marker overwrites the Image's code0/code1 words and the
 bootloader does the rest. This is what the stock MIUI V12.5.6.0.RFKCNXM image
 carries; verify with `xxd -l 64` on /dev/block/by-name/boot.
 
-Usage: android-raphael TEMPLATE IMAGE DTB RAMDISK OUTPUT [EVIDENCE]
+Usage: android-raphael TEMPLATE IMAGE RAMDISK OUTPUT [EVIDENCE]
 
   TEMPLATE  stock boot.img, used for the header, page size and AVB salt
   IMAGE     the raw arm64 Image built by the kernel; its first 16 bytes are
@@ -45,10 +45,10 @@ def sha(data):
 
 
 def main():
-    if len(sys.argv) not in (6, 7):
+    if len(sys.argv) not in (5, 6):
         sys.exit(__doc__)
-    template, image_path, dtb_path, ramdisk_path, output = map(Path, sys.argv[1:6])
-    evidence = Path(sys.argv[6]) if len(sys.argv) == 7 else None
+    template, image_path, ramdisk_path, output = map(Path, sys.argv[1:5])
+    evidence = Path(sys.argv[5]) if len(sys.argv) == 6 else None
     assert not output.exists(), "refusing to replace an existing image"
 
     stock = template.read_bytes()
@@ -72,12 +72,30 @@ def main():
     magic_off = [o for o in (56, 64) if image[o:o + 4] == ARM64_MAGIC]
     if not magic_off:
         raise SystemExit(f"{image_path}: no arm64 magic at 0x38/0x40")
-    dtb = dtb_path.read_bytes()
-    assert dtb[:4] == b"\xd0\x0d\xfe\xed", "not a flattened device tree"
 
-    # Keep the marker, drop the Image's first 16 bytes (they are the two
-    # instructions the stock image also overwrote), append our DTB.
-    payload = MARKER + image[16:] + dtb
+    # Keep the vendor DTBs appended to the stock kernel area. The ABL hands
+    # that tree to the kernel, and ARM64_FDT_HANDOFF only swaps in our
+    # built-in tree when the arriving one says compatible "qcom,sm8150-cdp" /
+    # model "RAPHAEL". Appending our own tree here would defeat the handoff.
+    appended = b""
+    pos = 0
+    while True:
+        hit = stock_kernel.find(b"\xd0\x0d\xfe\xed", pos)
+        if hit < 0:
+            break
+        total = int.from_bytes(stock_kernel[hit + 4:hit + 8], "big")
+        if 40 <= total <= len(stock_kernel) - hit:
+            appended = stock_kernel[hit:]
+            break
+        pos = hit + 4
+    if not appended:
+        raise SystemExit(
+            f"{template}: no vendor DTB after the kernel; the ABL needs one "
+            "for the fdt-handoff match")
+
+    # Keep the marker, drop the Image's first 16 bytes (the two instructions
+    # the stock image also overwrote), keep the vendor DTBs.
+    payload = MARKER + image[16:] + appended
 
     initrd = ramdisk_path.read_bytes()
     # Stock raphael ships an *uncompressed* newc cpio ramdisk; an initramfs we
@@ -136,10 +154,10 @@ def main():
 
     record = dict(bytes=len(generated), sha256=sha(generated),
                   template_sha256=sha(stock), image_sha256=sha(image),
-                  dtb_sha256=sha(dtb), ramdisk_sha256=sha(initrd),
+                  vendor_dtbs_sha256=sha(appended), ramdisk_sha256=sha(initrd),
                   kernel_area=dict(marker=MARKER.decode(),
                                    image_bytes=len(image) - 16,
-                                   dtb_bytes=len(dtb),
+                                   vendor_dtbs_bytes=len(appended),
                                    total=len(payload)),
                   header_version=1, page_size=page)
     if evidence:
