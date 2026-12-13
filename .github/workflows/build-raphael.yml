@@ -38,6 +38,9 @@ permissions:
 
 concurrency:
   group: build-raphael-${{ github.ref }}
+  # A newer push replaces an older build: a full kernel compile is 30-60
+  # minutes and only the newest device tree matters.
+  cancel-in-progress: true
   cancel-in-progress: true
 
 env:
