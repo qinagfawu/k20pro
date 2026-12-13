@@ -25,3 +25,7 @@ __pycache__/
 stock/clean/
 device-dump/backup/
 
+
+# Local test images.
+*.img
+
