@@ -1,4 +1,4 @@
-﻿#!/usr/bin/env bash
+#!/usr/bin/env bash
 # SPDX-License-Identifier: GPL-2.0
 #
 # Build the linux-perpetua kernel for the Xiaomi Redmi K20 Pro / Mi 9T Pro

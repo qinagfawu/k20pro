@@ -264,3 +264,28 @@ git sparse-checkout set 'device/archived/linux-xiaomi-raphael' \
 | header 总大小 | 1632 | 1632 |
 
 `second_size` 都是 0，理论上 second_addr 不参与，但为排除变量建议对齐成 0x0F00000。
+
+
+### 43. 合并 pmOS initramfs 时 busybox 路径错位
+- **现象**：把我们的 init 塞进 pmOS 的 initramfs 后，内核启动但 gadget 永远起不来，
+  COM 口和 USB 网卡都没有。
+- **原因**：pmOS 的 initramfs 把 busybox 放在 **`/usr/bin/busybox`**（还有 busybox-extras），
+  而我们的 init 第一行是 `#!/bin/busybox sh` —— 这个文件不存在，`/init` 无法执行。
+- **解法**：合并时补上链接
+  ```sh
+  mkdir -p root/bin
+  ln -sf usr/bin/busybox root/bin/busybox
+  ln -sf busybox root/bin/sh
+  ```
+- **教训**：跨 initramfs 复用脚本时，先 `cpio -t | grep busybox` 看清二进制到底在哪。
+
+### 44. Windows 写的 shell 脚本带 CRLF，在 Linux 上直接报错
+- **现象**：`sh: 7: set: Illegal option -`、`#!/bin/sh: not found`（BOM）
+- **原因**：PowerShell 的 `Set-Content` 写 UTF-8 BOM + CRLF；
+  dash 对行尾的 `\r` 零容忍，`set -eu\r` 就被当成非法选项。
+- **解法**：用 Python 统一转换
+  ```python
+  t = p.read_text(encoding="utf-8-sig").replace("\r\n", "\n")
+  p.write_text(t, encoding="utf-8", newline="\n")
+  ```
+- **教训**：所有要上传到 Linux 执行的 `.sh`，落盘前都过一遍 LF + 去 BOM。
