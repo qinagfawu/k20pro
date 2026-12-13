@@ -63,15 +63,14 @@
 		bootargs = "earlycon console=ttyMSM0,115200";
 
 		/*
-		 * The ABL boots the vendor tree it carries (compatible
-		 * qcom,sm8150-cdp, model RAPHAEL). ARM64_FDT_HANDOFF swaps in
-		 * this tree when that is what arrives, keeping the memory map,
-		 * the firmware reservations and, with keep-initrd, the
-		 * initramfs we put in boot.img.
+		 * The packer appends this same tree to the kernel, so that is the
+		 * tree the ABL hands over. Matching on "xiaomi,raphael" makes
+		 * ARM64_FDT_HANDOFF swap in the built-in tree (and keep the
+		 * initramfs the ABL loaded). The ABL's generic "qcom,sm8150-cdp"
+		 * tree is listed too for a boot.img that carries that one.
 		 */
 		fdt-handoff {
-			stock-compatible = "qcom,sm8150-cdp", "qcom,sm8150";
-			stock-model = "RAPHAEL";
+			stock-compatible = "xiaomi,raphael", "qcom,sm8150-cdp", "qcom,sm8150";
 			keep-initrd;
 		};
 
