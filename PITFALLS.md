@@ -199,3 +199,41 @@
 ### 31. 屏幕状态是最快的信号
 - 有背光/logo = 至少 DSI 被 bootloader 初始化过
 - 全黑 = 内核可能没跑到显示，或 PMIC 没供电
+
+---
+
+## 九、pmOS/Nura 的配方（对照用）
+
+从 `nura/pmaports` 的 `linux-xiaomi-raphael/config-xiaomi-raphael.aarch64` 读出来的，值得逐条对照。
+
+### 32. 他们不用 mainline 的 EA8076 驱动
+- **现象**：`# CONFIG_DRM_PANEL_SAMSUNG_AMS639RQ08 is not set`，改用 `CONFIG_DRM_PANEL_SS_EA8076_GLOBAL=y`
+- **含义**：主线 `panel-samsung-ams639rq08.c` 在他们的机器上**不够用**，自己写了一个 `panel-ss-ea8076-global.c`（未上游）
+- **影响**：M0（启动到 shell）无所谓；**M1 点屏时如果黑屏，优先怀疑它**，从 pmaports 拿他们的驱动
+
+### 33. 他们用 append DTB，不开 FDT_HANDOFF
+- `deviceinfo_append_dtb="true"`，config 里既没有 `CONFIG_BUILTIN_DTB` 也没有 `CONFIG_ARM64_FDT_HANDOFF`
+- **含义**：他们的设备树是**自包含**的（memory / reserved-memory 全部写死），直接追加进 boot.img，内核用它
+- **对比**：我们当前走的是 fdt-handoff（继承 bootloader 的内存映射）
+- **结论**：两条路都成立。A（handoff）内存映射更准；B（append）更简单、有社区验证。**A 不行就换 B**
+
+### 34. 他们的 config 直接印证了 VA_BITS
+```
+CONFIG_ARM64_VA_BITS_48=y
+# CONFIG_ARM64_VA_BITS_52 is not set
+CONFIG_ARM64_PA_BITS_48=y
+```
+和我在踩坑 10/11 里写的完全一致，等于社区背书。
+
+### 35. pmaports 也要稀疏克隆
+```sh
+git -c http.sslVerify=false clone --depth 1 --filter=blob:none --sparse \
+  https://gitlab.nura.eco/nura/pmaports.git
+cd pmaports
+git sparse-checkout set 'device/archived/linux-xiaomi-raphael' \
+                        'device/archived/device-xiaomi-raphael'
+```
+全克隆是几十万文件，没必要。
+
+### 36. 固件在 device 包里有清单
+`device-xiaomi-raphael/APKBUILD` 和 `modules-initfs` 列了内核模块与固件来源——M1 之后的 Wi-Fi / 基带 / GPU 固件可以直接照它从 Android 分区提取，不用自己猜。
