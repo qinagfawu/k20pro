@@ -29,6 +29,7 @@ on:
       - 'devices/**'
       - 'arch/**'
       - 'stock/**'
+      - 'tools/**'
       - 'build-local.sh'
       - 'README-BUILD.md'
       - '.github/workflows/build-raphael.yml'
