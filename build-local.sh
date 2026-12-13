@@ -111,9 +111,18 @@ overlay() {
 	cp -f "$SCRIPT_DIR/arch/arm64/configs/sm8150.config" "$KSRC/arch/arm64/configs/"
 	cp -f "$SCRIPT_DIR"/arch/arm64/boot/dts/qcom/sm8150-xiaomi-raphael.dts* \
 		"$KSRC/arch/arm64/boot/dts/qcom/"
+	# The tree's pm8150*.dtsi lack charger/fuel-gauge/RTC/SDAM nodes; the
+	# copies here are newer supersets.
+	cp -f "$SCRIPT_DIR/arch/arm64/boot/dts/qcom/pm8150.dtsi" \
+		"$SCRIPT_DIR/arch/arm64/boot/dts/qcom/pm8150b.dtsi" \
+		"$SCRIPT_DIR/arch/arm64/boot/dts/qcom/pm8150l.dtsi" \
+		"$KSRC/arch/arm64/boot/dts/qcom/"
 	# The raphael packer: header v1 with an UNCOMPRESSED_IMG kernel area.
 	mkdir -p "$KSRC/devices/boot"
 	cp -f "$SCRIPT_DIR/tools/android-raphael.py" "$KSRC/devices/boot/"
+
+	# linux-perpetua 7.3 lacks the GTX8 touch driver the GT9886 needs.
+	sh "$SCRIPT_DIR/tools/overlay-gtx8.sh" "$KSRC"
 
 	# Register the DTB, or CONFIG_BUILTIN_DTB_NAME has nothing to embed.
 	local additions="$SCRIPT_DIR/arch/arm64/boot/dts/qcom/Makefile.additions"

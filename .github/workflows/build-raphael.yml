@@ -35,6 +35,7 @@ on:
 
 permissions:
   contents: read
+  issues: write
 
 concurrency:
   group: build-raphael-${{ github.ref }}
@@ -88,6 +89,12 @@ jobs:
           cp -f "port/devices/$DEVICE/device" "port/devices/$DEVICE/kernel.config" "$K/devices/$DEVICE/"
           cp -f port/arch/arm64/configs/sm8150.config "$K/arch/arm64/configs/"
           cp -f port/arch/arm64/boot/dts/qcom/sm8150-xiaomi-raphael.dts* "$K/arch/arm64/boot/dts/qcom/"
+          # linux-perpetua's pm8150*.dtsi lack the charger, fuel gauge, RTC and
+          # SDAM nodes the raphael tree uses; the newer copies are a superset.
+          cp -f port/arch/arm64/boot/dts/qcom/pm8150.dtsi \
+                port/arch/arm64/boot/dts/qcom/pm8150b.dtsi \
+                port/arch/arm64/boot/dts/qcom/pm8150l.dtsi \
+                "$K/arch/arm64/boot/dts/qcom/"
 
           LINE="$(grep -E 'sm8150-xiaomi-raphael\.dtb' port/arch/arm64/boot/dts/qcom/Makefile.additions | tail -n1 | sed 's/^[[:space:]]*//')"
           MAKE="$K/arch/arm64/boot/dts/qcom/Makefile"
@@ -99,6 +106,37 @@ jobs:
             fi
           fi
           grep -n 'sm8150-xiaomi-raphael' "$MAKE"
+
+          # linux-perpetua 7.3 has goodix.c/berlin/gt9896 but not the GTX8
+          # driver (GT9886). Install it from port/drivers/goodix_gtx8.
+          sh port/tools/overlay-gtx8.sh linux-perpetua
+
+      - name: Report failure as an issue
+        if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ github.run_id }}
+          RUN_NUMBER: ${{ github.run_number }}
+        run: |
+          # The unauthenticated Actions API cannot read logs, so put the tail of
+          # the build logs into an issue where the porting workflow can read it.
+          set -uo pipefail
+          {
+            echo "run #$RUN_NUMBER failed: https://github.com/${{ github.repository }}/actions/runs/$RUN_ID"
+            echo
+            echo '```'
+            for f in "$OUT_DIR/config.log" "$OBJDIR/devices-config.log" "$OUT_DIR/build.log" "$OUT_DIR/pack.log"; do
+              if [ -s "$f" ]; then
+                echo "=== $f ==="
+                tail -n 120 "$f"
+                echo
+              fi
+            done
+            echo '```'
+          } > /tmp/report.md
+          gh issue create --repo "${{ github.repository }}" \
+            --title "build failed: run #$RUN_NUMBER" \
+            --body-file /tmp/report.md || echo "::warning::issue creation failed"
 
       - name: Configure (devices/config $DEVICE)
         run: |
