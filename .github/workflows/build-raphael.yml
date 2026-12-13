@@ -126,7 +126,7 @@ jobs:
         run: |
           set -euo pipefail
           cd linux-perpetua
-          make -j"$(nproc)" ARCH=arm64 LLVM=1 O="$OBJDIR" Image dtbs 2>&1 | tee "$OUT_DIR/build.log"
+          make -j"$(nproc)" ARCH=arm64 LLVM=1 O="$OBJDIR" Image.gz dtbs 2>&1 | tee "$OUT_DIR/build.log"
 
       - name: Collect artifacts
         run: |
@@ -138,6 +138,7 @@ jobs:
           test -f "$OBJDIR/arch/arm64/boot/Image"
           test -f "$DTB"
           cp "$OBJDIR/arch/arm64/boot/Image" "$OUT_DIR/artifacts/Image"
+          cp "$OBJDIR/arch/arm64/boot/Image.gz" "$OUT_DIR/artifacts/Image.gz"
           cp "$DTB" "$OUT_DIR/artifacts/$DEVICE.dtb"
           cp "$OBJDIR/.config" "$OUT_DIR/artifacts/kernel.config"
           if [ -f "$OBJDIR/devices-config.log" ]; then
@@ -187,38 +188,18 @@ jobs:
           echo "path=" >> "$GITHUB_OUTPUT"
           echo "::notice::no stock boot.img found; building Image + dtbs only (see README-BUILD.md)"
 
-      - name: Pack boot.img (android-raphael)
+      - name: Pack boot.img (mkbootimg v0)
         if: steps.stock.outputs.path != ''
-        # The kernel Image and dtb are the bring-up deliverables; the boot.img
-        # packer is still being validated against the Xiaomi kernel layout, so
-        # a packing failure must not throw away a good build.
-        continue-on-error: true
-        env:
-          STOCK: ${{ steps.stock.outputs.path }}
+        # The pmOS raphael image boots with a plain header-v0 boot image made
+        # by mkbootimg: gzip kernel, mkbootimg header, no AVB footer. Going
+        # through the Xiaomi UNCOMPRESSED_IMG layout was the wrong path.
         run: |
           set -euo pipefail
-          # CHECK: avbtool is not packaged for Ubuntu. AOSP ships it as a
-          # Python script; this pins a LineageOS mirror branch. Swap in a tag
-          # or the android.googlesource.com copy if you need reproducibility.
-          BIN="$RUNNER_TEMP/bin"
-          mkdir -p "$BIN"
-          if ! command -v avbtool >/dev/null 2>&1; then
-            curl -fsSL \
-              https://raw.githubusercontent.com/LineageOS/android_external_avb/lineage-24.0/avbtool.py \
-              -o "$BIN/avbtool"
-            chmod +x "$BIN/avbtool"
-          fi
-          export PATH="$BIN:$PATH"
-          command -v unpack_bootimg avbtool
+          command -v mkbootimg unpack_bootimg
 
-          DTB_NAME="$(sed -n 's/^CONFIG_BUILTIN_DTB_NAME="\(.*\)"$/\1/p' "$OBJDIR/.config" | tail -n1)"
-          DTB="$OBJDIR/arch/arm64/boot/dts/$DTB_NAME.dtb"
-          test -f "$DTB"
-
-          # The ramdisk: our rescue initramfs (busybox + ttyGS0 shell), or one
-          # under stock/, or the template's Android init as a last resort.
+          # The ramdisk: our rescue initramfs (busybox + ttyGS0 shell).
           RAMDISK=""
-          for r in "$OUT_DIR/initramfs.cpio.gz" port/stock/initramfs.cpio.gz stock/initramfs.cpio.gz; do
+          for r in "$OUT_DIR/initramfs.cpio.gz" port/stock/initramfs.cpio.gz; do
             if [ -f "$r" ]; then
               RAMDISK="$r"
               echo "using initramfs: $r"
@@ -226,22 +207,24 @@ jobs:
             fi
           done
           if [ -z "$RAMDISK" ]; then
-            unpack_bootimg --boot_img "$STOCK" --out "$RUNNER_TEMP/stock" >/dev/null
-            RAMDISK="$RUNNER_TEMP/stock/ramdisk"
-            echo "::warning::no initramfs in stock/; reusing the stock boot.img ramdisk (Android init), which will not boot a mainline kernel"
-          fi
-          if [ ! -s "$RAMDISK" ]; then
-            echo "::error::the ramdisk is empty; commit stock/initramfs.cpio.gz or use a stock boot.img that carries one"
+            echo "::error::no initramfs built"
             exit 1
           fi
 
           rm -f "$OUT_DIR/boot.img"
-          # No DTB argument: the packer keeps the vendor DTBs appended to the
-          # stock kernel, which is what makes the ARM64_FDT_HANDOFF match work.
-          python3 port/tools/android-raphael.py \
-            "$STOCK" "$OUT_DIR/artifacts/Image" "$RAMDISK" "$OUT_DIR/boot.img" \
-            "$OUT_DIR/evidence" 2>&1 | tee "$OUT_DIR/pack.log"
-          test "$(stat -c %s "$OUT_DIR/boot.img")" = "$(stat -c %s "$STOCK")"
+          mkbootimg \
+            --kernel "$OBJDIR/arch/arm64/boot/Image.gz" \
+            --ramdisk "$RAMDISK" \
+            --base 0x0 \
+            --kernel_offset 0x8000 \
+            --ramdisk_offset 0x1000000 \
+            --tags_offset 0x100 \
+            --pagesize 4096 \
+            --header_version 0 \
+            --cmdline "console=ttyMSM0,115200 earlycon=msm_geni_serial,0xa90000" \
+            --output "$OUT_DIR/boot.img" 2>&1 | tee "$OUT_DIR/pack.log"
+          unpack_bootimg --boot_img "$OUT_DIR/boot.img" --out "$RUNNER_TEMP/packed" >/dev/null
+          ls -l "$RUNNER_TEMP/packed"
 
       - name: Show configuration log on failure
         if: failure()
