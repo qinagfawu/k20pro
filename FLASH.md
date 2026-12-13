@@ -34,6 +34,15 @@ fastboot devices              # 确认能看到设备
 fastboot erase dtbo           # 先擦（备份在 port/device-dump/backup/dtbo.img）
 ```
 
+> ⚠️ **实测确认**：擦掉 dtbo 之后，**MIUI 自己也起不来**（它依赖 dtbo 里的 overlay，重启会直接落回 fastboot）。
+> 所以顺序是：擦 → 试启动我们的镜像 → **回 MIUI 前先把 dtbo 刷回去**：
+> ```sh
+> fastboot flash dtbo port/device-dump/backup/raphael-backup/dtbo.img
+> fastboot reboot
+> ```
+
+为什么必须擦：raphael 的 ABL 会把 `dtbo` 分区的 overlay 合并进内核的设备树，不擦的话我们的树会被小米的覆盖。
+
 恢复：`fastboot flash dtbo port/device-dump/backup/dtbo.img`
 
 ## 三、临时启动（不写分区）
