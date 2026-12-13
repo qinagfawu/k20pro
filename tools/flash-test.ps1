@@ -28,12 +28,14 @@ if ($Restore) {
 }
 
 if (-not $BootImg) { throw 'pass -BootImg <path to boot.img>' }
-if (-not (Test-Path $BootImg)) { throw "$BootImg: missing" }
+if (-not (Test-Path $BootImg)) { throw "${BootImg}: missing" }
 
 Say "boot image: $BootImg"
 Say 'device check'
-$devices = & $Adb devices
-if ($devices -notmatch '\sdevice\s*$') { throw 'no adb device; plug the phone in with USB debugging on' }
+# -join first: -notmatch on an array returns the non-matching elements, which
+# makes the test read backwards.
+$devices = ((& $Adb devices 2>&1) -join "`n")
+if ($devices -notmatch '\tdevice|\sdevice\b') { throw 'no adb device; plug the phone in with USB debugging on' }
 
 Say 'rebooting to bootloader'
 & $Adb reboot bootloader
